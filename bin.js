@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 const sade = require('sade');
+const { isAbsolute, relative, resolve, sep } = require('path');
 const pkg = require('./package');
 const { parse } = require('./parse');
 
@@ -21,6 +22,12 @@ sade('uvu [dir] [pattern]')
 		try {
 			if (opts.color) process.env.FORCE_COLOR = '1';
 			let ctx = await parse(dir, pattern, opts);
+			for (let suite of ctx.suites) {
+				let path = relative('.', suite.file);
+				// Keep files on another Windows drive or network share absolute.
+				if (isAbsolute(path) || resolve(path) !== suite.file) suite.name = suite.file;
+				else suite.name = path.startsWith('..' + sep) ? path : '.' + sep + path;
+			}
 
 			if (!ctx.requires && hasImport) {
 				await dimport('uvu/run').then(m => m.run(ctx.suites, opts));

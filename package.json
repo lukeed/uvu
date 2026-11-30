@@ -80,6 +80,7 @@
   "_moduleAliases": {
     "uvu": "src/index.js",
     "uvu/diff": "src/diff.js",
+    "uvu/run": "run/index.js",
     "uvu/assert": "src/assert.js"
   }
 }
