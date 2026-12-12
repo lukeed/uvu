@@ -98,7 +98,7 @@ async function runner(ctx, name) {
 
 let timer;
 function defer() {
-	clearTimeout(timer);
+	if (timer !== undefined) clearTimeout(timer);
 	timer = setTimeout(exec);
 }
 
