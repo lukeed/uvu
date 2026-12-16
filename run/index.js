@@ -1,5 +1,5 @@
 exports.run = async function (suites, opts={}) {
-	globalThis.UVU_DEFER = 1;
+	global.UVU_DEFER = 1;
 	const uvu = require('uvu');
 
 	suites.forEach((suite, idx) => {
