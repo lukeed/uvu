@@ -1,3 +1,5 @@
+import { pathToFileURL } from 'url';
+
 export async function run(suites, opts={}) {
 	globalThis.UVU_DEFER = 1;
 	const uvu = await import('uvu');
@@ -6,7 +8,7 @@ export async function run(suites, opts={}) {
 	for (suite of suites) {
 		globalThis.UVU_INDEX = idx++;
 		globalThis.UVU_QUEUE.push([suite.name]);
-		await import('file:///' + suite.file);
+		await import(pathToFileURL(suite.file).href);
 	}
 
 	await uvu.exec(opts.bail);
