@@ -27,7 +27,7 @@ export type Options = {
 };
 
 type File = { name: string; load: () => Promise<unknown> };
-type Batch = {
+export type Batch = {
   options: Options;
   result: Result;
   start: number;

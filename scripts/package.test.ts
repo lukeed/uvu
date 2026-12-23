@@ -133,6 +133,18 @@ beforeAll(async () => {
     "project/tests/types.d.cts": 'throw Error("should not load types");',
     "project/tests/nested/preload.js":
       'import {test} from "uvu"; test("setup", () => { if (globalThis.preloads !== "first second") throw Error("missing preload") }); test.run();',
+    "independent/a.mjs": `
+      import {test} from "uvu";
+      test.before(() => { throw Error("leaked hook") });
+      test("omitted", () => { throw Error("leaked test") });`,
+    "independent/b.mjs": `
+      import {test} from "uvu";
+      test("first", ctx => ctx.value = 1);
+      test.run();`,
+    "independent/c.mjs": `
+      import {test} from "uvu";
+      test("last", ctx => { if(ctx.value) throw Error("leaked context") });
+      test.run();`,
     "flags/a.js": `
       import {test} from "uvu";
       test("normal", () => console.log("normal"));
@@ -261,6 +273,11 @@ for (let runtime of ["node", "bun", "deno"]) {
       assert.match(stdout, /Passed:\s+1/);
       if (process.platform !== "win32")
         assert.match(execute([...cli, "special", "two"]).stdout, /Passed:\s+3/);
+    });
+    test("does not transfer an unrun test or its hooks to the next file", () => {
+      let { stdout } = execute([...cli, "independent"]);
+      assert.match(stdout, /Passed:\s+2/);
+      assert.doesNotMatch(stdout, /leaked/);
     });
     test("combines ignores", () => {
       let { stdout } = execute([
