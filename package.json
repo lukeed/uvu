@@ -33,7 +33,9 @@
     "./package.json": "./package.json"
   },
   "files": [
-    "dist"
+    "dist",
+    "license",
+    "readme.md"
   ],
   "scripts": {
     "build": "bun scripts/build.ts",
@@ -55,7 +57,8 @@
   ],
   "dependencies": {
     "@lukeed/diff": "^1.1.0",
-    "fast-equals": "^6.4.4"
+    "fast-equals": "^6.4.4",
+    "import-meta-resolve": "^4.2.0"
   },
   "devDependencies": {
     "@types/bun": "1.5.0",
