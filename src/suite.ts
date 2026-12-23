@@ -2,6 +2,7 @@ import { paint } from "./color.js";
 import { message } from "./message.js";
 import * as report from "./report.js";
 import * as runner from "./runner.js";
+import { BATCH, host } from "./state.js";
 
 type Context = Record<string, unknown>;
 type Crumbs = { __suite__: string; __test__: string };
@@ -34,6 +35,8 @@ type Group = {
   teardown: Handler[];
 };
 
+export type Scope = { state: Crumbs; next: Group };
+
 function group(): Group {
   return {
     tests: [],
@@ -51,33 +54,46 @@ export function suite<T extends object = Context>(
   context?: T,
 ): Test<T>;
 export function suite(name = "", context: object = {}) {
-  let state = Object.assign(context, { __suite__: name, __test__: "" });
-  let next = group();
+  let local: Scope = {
+    state: Object.assign(context, { __suite__: name, __test__: "" }),
+    next: group(),
+  };
+
+  function scope(): Scope {
+    let batch = host[BATCH];
+    if (register !== test || batch?.file == null) return local;
+    return (batch.scope ??= {
+      state: { __suite__: "", __test__: "" },
+      next: group(),
+    });
+  }
 
   function register(name: string, handler: Handler) {
-    next.tests.push({ name, handler });
+    scope().next.tests.push({ name, handler });
   }
   register.only = (name: string, handler: Handler) => {
-    next.tests.push({ name, handler, only: true });
+    scope().next.tests.push({ name, handler, only: true });
   };
   register.skip = (name?: string, handler?: Handler) => {
-    if (handler) next.tests.push({ name: name ?? "", handler, skip: true });
-    else next.skipped++;
+    if (handler)
+      scope().next.tests.push({ name: name ?? "", handler, skip: true });
+    else scope().next.skipped++;
   };
   function hook(once: "before" | "after", each: "setup" | "teardown") {
     function add(handler: Handler) {
-      next[once].push(handler);
+      scope().next[once].push(handler);
     }
     add.each = (handler: Handler) => {
-      next[each].push(handler);
+      scope().next[each].push(handler);
     };
     return add;
   }
   register.before = hook("before", "setup");
   register.after = hook("after", "teardown");
   register.run = () => {
-    let jobs = next;
-    next = group();
+    let current = scope();
+    let { state, next: jobs } = current;
+    current.next = group();
     return runner.enqueue((batch) => execute(name, state, jobs, batch));
   };
   return register;
@@ -169,8 +185,4 @@ async function execute(
 }
 
 /** Register tests in the default suite, e.g. `test("sum", check); test.run()`. */
-export let test = suite();
-
-export function reset(value = suite()) {
-  test = value;
-}
+export const test = suite();

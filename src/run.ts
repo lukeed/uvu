@@ -1,6 +1,5 @@
 import { pathToFileURL } from "node:url";
 import * as runner from "./runner.js";
-import * as registry from "./suite.js";
 
 import type { Suite } from "./parse.js";
 
@@ -11,15 +10,11 @@ export function run(
   suites: readonly Suite[],
   options: runner.Options = {},
 ): Promise<runner.Result> {
-  let original = registry.test;
   let files = suites.map(({ name, file }) => ({
     name,
-    load() {
-      registry.reset();
-      return load(file);
-    },
+    load: () => load(file),
   }));
-  return runner.load(files, options).finally(() => registry.reset(original));
+  return runner.load(files, options);
 }
 
 /** Bun 1.5 treats even a URL-encoded question mark as the start of a query. */

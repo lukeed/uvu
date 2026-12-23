@@ -1,5 +1,5 @@
 import * as assert from "node:assert/strict";
-import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { cp, mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, test } from "bun:test";
@@ -110,6 +110,11 @@ beforeAll(async () => {
     }),
   );
   execute(["bun", "install", "--ignore-scripts"]);
+  await cp(
+    join(ROOT, "node_modules/uvu"),
+    join(ROOT, "independent/node_modules/uvu"),
+    { recursive: true },
+  );
   let files: Record<string, string> = {
     "test.mjs": ESM,
     "browser.mjs": `
@@ -320,8 +325,12 @@ for (let runtime of ["node", "bun", "deno"]) {
       if (process.platform !== "win32")
         assert.match(execute([...cli, "special", "two"]).stdout, /Passed:\s+3/);
     });
-    test("does not transfer an unrun test or its hooks to the next file", () => {
-      let { stdout } = execute([...cli, "independent"]);
+    test("isolates registrations with a second install but prints one report", () => {
+      let { stdout } = execute([...cli, "independent", "--no-color"], 0, {
+        FORCE_COLOR: "1",
+      });
+      assert.equal(stdout.match(/Total:/g)?.length, 1);
+      assert.doesNotMatch(stdout, /\x1b/);
       assert.match(stdout, /Passed:\s+2/);
       assert.doesNotMatch(stdout, /leaked/);
     });

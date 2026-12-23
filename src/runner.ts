@@ -1,5 +1,8 @@
-import { paint } from "./color.js";
+import { enabled, paint } from "./color.js";
 import * as report from "./report.js";
+import { BATCH, host } from "./state.js";
+
+import type { Scope } from "./suite.js";
 
 /** A completed run, e.g. `let { passed, failures } = await exec()`. */
 export type Result = {
@@ -29,6 +32,9 @@ export type Options = {
 type File = { name: string; load: () => Promise<unknown> };
 export type Batch = {
   options: Options;
+  scope?: Scope;
+  timer?: ReturnType<typeof setTimeout>;
+  color: boolean;
   result: Result;
   start: number;
   file?: string;
@@ -39,8 +45,6 @@ export type Batch = {
 const runtime = typeof process === "undefined" ? undefined : process;
 const now = () =>
   typeof performance === "undefined" ? Date.now() : performance.now();
-let current: Batch | undefined;
-let timer: ReturnType<typeof setTimeout> | undefined;
 
 function interrupted() {
   if (runtime) runtime.exitCode ||= 1;
@@ -49,8 +53,9 @@ function interrupted() {
 
 function start(options: Options): Batch {
   runtime?.once?.("exit", interrupted);
-  return (current = {
+  return (host[BATCH] = {
     options,
+    color: enabled(),
     start: now(),
     result: { total: 0, passed: 0, skipped: 0, failures: [], duration: 0 },
     pending: Promise.resolve(true),
@@ -61,8 +66,11 @@ function start(options: Options): Batch {
 export function enqueue(
   job: (batch: Batch) => Promise<boolean>,
 ): Promise<boolean> {
-  if (!current) timer = setTimeout(exec);
-  let batch = current ?? start({});
+  let batch = host[BATCH];
+  if (!batch) {
+    batch = start({});
+    batch.timer = setTimeout(exec);
+  }
   return (batch.pending = batch.pending.then(() => {
     if (batch.options.bail && batch.result.failures.length) return false;
     return job(batch);
@@ -83,6 +91,7 @@ async function finish(batch: Batch, files?: File[]): Promise<Result> {
     if (files) {
       for (let file of files) {
         batch.file = file.name;
+        batch.scope = undefined;
         if (!options.quiet)
           report.write(
             (result.total ? "\n" : "") + paint("file", file.name) + "\n",
@@ -110,16 +119,16 @@ async function finish(batch: Batch, files?: File[]): Promise<Result> {
     return result;
   } finally {
     runtime?.off?.("exit", interrupted);
-    current = undefined;
+    delete host[BATCH];
   }
 }
 
 /** Wait for queued suites and get the totals, e.g. `test.run(); await exec()`. */
 export function exec(bail = false): Promise<Result> {
-  let batch = current ?? start({});
-  if (timer !== undefined) {
-    clearTimeout(timer);
-    timer = undefined;
+  let batch = host[BATCH] ?? start({});
+  if (batch.timer !== undefined) {
+    clearTimeout(batch.timer);
+    batch.timer = undefined;
   }
   if (bail) batch.options.bail = true;
   if (batch.file != null) return drain(batch);
@@ -127,7 +136,7 @@ export function exec(bail = false): Promise<Result> {
 }
 
 export async function load(files: File[], options: Options) {
-  if (current) throw new Error("A test run is already in progress");
+  if (host[BATCH]) throw new Error("A test run is already in progress");
   let batch = start({ ...options });
   return (batch.done = finish(batch, files));
 }

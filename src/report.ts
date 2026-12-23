@@ -6,7 +6,7 @@ const INTERNAL = /^\s*at .*(?:\(|\s)(?:node:|internal\/)/;
 const GUTTER = "\n        ";
 
 export function write(text: string) {
-  if (!enabled && text.includes("\x1b"))
+  if (!enabled() && text.includes("\x1b"))
     text = text.replace(/\x1b\[[\d;:]*m/g, "");
   if (typeof process !== "undefined" && process.stdout?.write)
     process.stdout.write(text);

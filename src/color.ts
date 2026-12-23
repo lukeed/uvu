@@ -1,3 +1,5 @@
+import { BATCH, host } from "./state.js";
+
 const styles = {
   dim: 2,
   red: 31,
@@ -14,7 +16,7 @@ const styles = {
 
 const runtime = typeof process === "undefined" ? undefined : process;
 const env = runtime?.versions?.deno ? undefined : runtime?.env;
-export let enabled =
+let active =
   env?.NO_COLOR == null &&
   !env?.NODE_DISABLE_COLORS &&
   env?.TERM !== "dumb" &&
@@ -23,9 +25,13 @@ export let enabled =
     : !!runtime?.stdout?.isTTY);
 
 export function configure(color: boolean) {
-  enabled = color;
+  active = color;
+}
+
+export function enabled(): boolean {
+  return host[BATCH]?.color ?? active;
 }
 
 export function paint(style: keyof typeof styles, text: string) {
-  return enabled ? `\x1b[${styles[style]}m${text}\x1b[0m` : text;
+  return enabled() ? `\x1b[${styles[style]}m${text}\x1b[0m` : text;
 }
