@@ -44,7 +44,7 @@
     "typecheck": "bun check"
   },
   "engines": {
-    "node": "^20.19.0 || >=22.12.0"
+    "node": "^20.17.0 || >=22.0.0"
   },
   "keywords": [
     "assert",
