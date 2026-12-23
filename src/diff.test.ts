@@ -1011,3 +1011,9 @@ test("shows values that JSON would lose or confuse with strings", () => {
   assert.match(diff.compare(item, {}), /toJSON/);
   assert.match(diff.compare(Object.create(null), /a/), /null·prototype/);
 });
+
+test("does not pad a short value to the length of a huge one", () => {
+  let long = "x".repeat(5000);
+  assert.doesNotMatch(diff.chars(long, "a"), / {50}/);
+  assert.doesNotMatch(diff.direct(1, long), / {50}/);
+});

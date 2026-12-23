@@ -2,6 +2,8 @@ import * as diff from "@lukeed/diff";
 import { paint } from "./color.js";
 import { keys } from "./keys.js";
 
+const MAX_PADDING = 32;
+
 function pretty(value: string) {
   return value.replace(/ /g, "·").replace(/\t/g, "→").replace(/\r?\n/g, "↵");
 }
@@ -83,8 +85,10 @@ export function chars(input: string, expect: string): string {
     next?.[0] === diff.INSERT
   ) {
     let delta = first[1].length - next[1].length;
-    if (delta > 0) right = " ".repeat(delta) + right;
-    else if (delta < 0) left = " ".repeat(-delta) + left;
+    if (Math.abs(delta) <= MAX_PADDING) {
+      if (delta > 0) right = " ".repeat(delta) + right;
+      else if (delta < 0) left = " ".repeat(-delta) + left;
+    }
   }
   let marks = "  ";
   if (left.length === right.length) {
@@ -111,16 +115,22 @@ export function direct(
 ): string {
   let a = String(input),
     b = String(expect);
-  let width = Math.max(lenA ?? a.length, lenB ?? b.length);
-  let gutter = 4;
-  if (typeof input !== typeof expect) {
-    gutter = 2;
-    a = a.padEnd(width + gutter) + `[${typeof input}]`;
-    b = b.padEnd(width + gutter) + `[${typeof expect}]`;
-    width = Math.max(a.length, b.length);
+  function pad(gutter: number, delta: number) {
+    if (Math.abs(delta) > MAX_PADDING) delta = 0;
+    a += " ".repeat(gutter + Math.max(0, -delta));
+    b += " ".repeat(gutter + Math.max(0, delta));
   }
-  let expected = paint("green", "++" + b.padEnd(width + gutter) + "(Expected)");
-  let actual = paint("red", "--" + a.padEnd(width + gutter) + "(Actual)");
+  let delta = (lenA ?? a.length) - (lenB ?? b.length);
+  if (typeof input !== typeof expect) {
+    pad(2, delta);
+    a += `[${typeof input}]`;
+    b += `[${typeof expect}]`;
+    pad(2, (typeof input).length - (typeof expect).length);
+  } else {
+    pad(4, delta);
+  }
+  let expected = paint("green", "++" + b + "(Expected)");
+  let actual = paint("red", "--" + a + "(Actual)");
   return `${expected}\n${actual}\n`;
 }
 
