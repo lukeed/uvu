@@ -13,8 +13,32 @@ export function run(
   return runner.load(
     suites.map(({ name, file }) => ({
       name,
-      load: () => import(pathToFileURL(file).href),
+      load: () => load(file),
     })),
     options,
   );
+}
+
+/** Bun 1.5 treats even a URL-encoded question mark as the start of a query. */
+function load(file: string) {
+  if (typeof Bun === "undefined" || !file.includes("?")) {
+    return import(pathToFileURL(file).href);
+  }
+  let loader: Bun.Loader = file.endsWith(".tsx")
+    ? "tsx"
+    : file.endsWith(".jsx")
+      ? "jsx"
+      : /\.[cm]?ts$/.test(file)
+        ? "ts"
+        : "js";
+  Bun.plugin({
+    name: "uvu",
+    setup(builder) {
+      builder.module(file, async () => ({
+        loader,
+        contents: await Bun.file(file).text(),
+      }));
+    },
+  });
+  return import(file);
 }

@@ -1,0 +1,438 @@
+import * as assert from "node:assert/strict";
+import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, beforeAll, describe, test } from "bun:test";
+
+import pkg from "../package.json" with { type: "json" };
+
+const ROOT = await mkdtemp(join(tmpdir(), "uvu consumer-"));
+const BIN = "node_modules/uvu/dist/bin.js";
+const ESM = `
+  import { test, suite } from "uvu";
+  import * as assert from "uvu/assert";
+  import * as diff from "uvu/diff";
+  import { parse } from "uvu/parse";
+  import { run } from "uvu/run";
+
+  test("exports", () => {
+    assert.type(parse, "function");
+    assert.type(run, "function");
+    assert.match(diff.compare(Symbol("x"), 1), "Symbol(x)");
+    assert.equal({x: [1]}, {x: [1]});
+    assert.throws(() => { throw Error("expected") }, "pect", "missing");
+  });
+  test("async", async () => {
+    await assert.rejects(Promise.reject("reason"), /reason/);
+  });
+  test.run();
+  let math = suite("math", { count: 0 });
+  math.before(ctx => ctx.count++);
+  math("add", ctx => assert.is(ctx.count, 1));
+  math.run();
+`;
+const CJS = `
+  let { test } = require("uvu");
+  let assert = require("uvu/assert");
+  test("require(esm)", async () => {
+    for (let name of ["uvu", "uvu/assert", "uvu/diff", "uvu/parse", "uvu/run"]) {
+      let imported = await import(name);
+      let required = require(name);
+      for (let key of Object.keys(imported)) assert.is(required[key], imported[key]);
+    }
+  });
+  test.run();
+`;
+const FAILURES = `
+  import { suite, test } from "uvu";
+  import * as assert from "uvu/assert";
+  let setup = suite("setup");
+  setup.before(() => { throw Error("before error") });
+  setup("blocked", () => console.log("blocked test ran"));
+  setup.after(() => console.log("after setup"));
+  setup.run();
+
+  let hooks = suite("hooks");
+  hooks.before.each(ctx => { if (ctx.__test__ === "setup") throw "before.each error" });
+  hooks.after.each(ctx => { console.log("cleanup: " + ctx.__test__); throw Error("teardown error") });
+  hooks.after.each(() => console.log("second cleanup"));
+  hooks.after(async () => { throw Error("after error") });
+  hooks.after(() => console.log("last cleanup"));
+  hooks("setup", () => console.log("blocked test ran"));
+  hooks("body", () => { throw Error("body error", { cause: new Error("inner error") }) });
+  hooks("pass", () => {});
+  hooks.run();
+
+  test("nullish", () => { throw null });
+  test("reject", async () => { throw undefined });
+  test("reason", () => Promise.reject("string rejected"));
+  test("non-Error", () => { throw { message: "plain object" } });
+  test("number", () => { throw 42 });
+  test("symbol", () => { throw Symbol("reason") });
+  test("diff", () => assert.fixture("foo\\n", "foo"));
+  test("last", () => console.log("ran last"));
+  test.run();
+`;
+
+function execute(cmd: string[], status = 0, env?: Record<string, string>) {
+  let child = Bun.spawnSync(cmd, {
+    cwd: ROOT,
+    env: { ...process.env, ...env },
+    timeout: 10000,
+  });
+  let stdout = child.stdout.toString();
+  let stderr = child.stderr.toString();
+  assert.equal(
+    child.exitCode,
+    status,
+    `${cmd.join(" ")}\n${stdout}\n${stderr}`,
+  );
+  return { stdout, stderr };
+}
+
+const NODE = execute(["node", "-p", "process.versions.node"]).stdout.trim();
+const FLAG = Bun.semver.satisfies(NODE, "<20.19 || >=22 <22.12")
+  ? ["--experimental-require-module"]
+  : [];
+
+beforeAll(async () => {
+  let archive = join(ROOT, "uvu.tgz");
+  let pack = Bun.spawnSync(["bun", "pm", "pack", "--filename", archive], {
+    cwd: join(import.meta.dir, ".."),
+  });
+  assert.equal(pack.exitCode, 0, pack.stderr.toString());
+  await Bun.write(
+    join(ROOT, "package.json"),
+    JSON.stringify({
+      private: true,
+      type: "module",
+      dependencies: { uvu: "./uvu.tgz" },
+    }),
+  );
+  execute(["bun", "install", "--ignore-scripts"]);
+  let files: Record<string, string> = {
+    "test.mjs": ESM,
+    "require.cjs": CJS,
+    "typed.ts": `import {test} from "uvu"; let value: number = 1; test("typed", () => { if (value !== 1) throw Error() }); test.run();`,
+    "failures.mjs": FAILURES,
+    "exit.mjs":
+      'import {test} from "uvu"; test("exit", () => process.exit(0)); test.run();',
+    "pending.mjs":
+      'import {test} from "uvu"; test("pending", () => new Promise(() => {})); test.run();',
+    "project/setup.mjs":
+      'await Promise.resolve(); globalThis.preloads = "first";',
+    "project/setup.cjs": 'globalThis.preloads += " second";',
+    "project/tests/suite.mjs":
+      'import {test} from "uvu"; test("decoy", () => console.log("decoy")); test.run();',
+    "project/tests/suite.mjs#one.mjs":
+      'import {test} from "uvu"; test("hash", () => console.log("selected")); await test.run();',
+    "project/tests/nested/100% file.js":
+      'import {test} from "uvu"; test("space", () => console.log("percent")); test.run();',
+    "project/tests/types.d.ts": 'throw Error("should not load types");',
+    "project/tests/types.d.mts": 'throw Error("should not load types");',
+    "project/tests/types.d.cts": 'throw Error("should not load types");',
+    "project/tests/nested/preload.js":
+      'import {test} from "uvu"; test("setup", () => { if (globalThis.preloads !== "first second") throw Error("missing preload") }); test.run();',
+    "flags/a.js": `
+      import {test} from "uvu";
+      test("normal", () => console.log("normal"));
+      test.skip("skip", () => console.log("was skipped"));
+      test.only("only", () => console.log("focused"));
+      test.run();`,
+    "bail/a.js": `
+      import {test} from "uvu";
+      test("fail", () => {throw Error("first error")});
+      test("next", () => console.log("later test"));
+      test.after(() => console.log("always cleanup"));
+      test.run();`,
+    "bail/b.js": 'console.log("later file");',
+    "program.mjs": `
+      import {test, exec} from "uvu";
+      import * as assert from "uvu/assert";
+      import {parse} from "uvu/parse";
+      import {run} from "uvu/run";
+      let {suites} = await parse("project/tests", /^suite/);
+      let summary = await run(suites);
+      assert.is(summary.passed, 2);
+      for (let i=0; i<2; i++) {
+        test("manual", () => {});
+        let ok = test.run();
+        let result = await exec();
+        assert.ok(await ok);
+        assert.is(result.total, 1);
+        console.log("manual pass");
+      }`,
+  };
+  if (process.platform !== "win32") {
+    files["special/suite.mjs?two.mjs"] = 'import "./relative.mjs";' + ESM;
+    files["special/suite.mjs"] = 'throw Error("wrong file");';
+    files["special/relative.mjs"] = "export {};";
+  }
+  for (let [file, source] of Object.entries(files))
+    await Bun.write(join(ROOT, file), source);
+}, 60000);
+
+afterAll(() => rm(ROOT, { recursive: true, force: true }));
+
+test("the tarball ships a single ESM graph, types and the installed CLI", async () => {
+  let base = join(ROOT, "node_modules/uvu");
+  let manifest: typeof pkg = await Bun.file(join(base, "package.json")).json();
+  assert.equal(manifest.type, "module");
+  assert.ok(Bun.semver.satisfies(NODE, manifest.engines.node));
+  assert.ok(!("diff" in manifest.dependencies));
+  assert.ok("@lukeed/diff" in manifest.dependencies);
+  for (let entry of Object.values(manifest.exports)) {
+    if (typeof entry === "string") continue;
+    assert.deepEqual(Object.keys(entry), ["types", "default"]);
+    assert.ok(await Bun.file(join(base, entry.types)).exists());
+    assert.ok(await Bun.file(join(base, entry.default)).exists());
+  }
+  let files = await readdir(join(base, "dist"));
+  assert.ok(
+    files.every(
+      (file) => !file.includes(".test.") && /\.(?:js|d\.ts)$/.test(file),
+    ),
+  );
+  let command =
+    process.platform === "win32"
+      ? ["bun", "run", "uvu"]
+      : [join(ROOT, "node_modules/.bin/uvu")];
+  assert.match(
+    execute([...command, "--help"]).stdout,
+    /uvu \[dir\] \[pattern\]/,
+  );
+  assert.ok(execute([...command, "--version"]).stdout.includes(pkg.version));
+  assert.match(
+    execute([...command, "project/tests", "^suite\\.mjs#one"]).stdout,
+    /selected/,
+  );
+});
+
+test(`Node ${NODE} can require all five ESM entries`, () => {
+  assert.match(execute(["node", ...FLAG, "require.cjs"]).stdout, /Passed:\s+1/);
+  assert.match(
+    execute(["node", ...FLAG, BIN, ".", "^require\\.cjs$"]).stdout,
+    /Passed:\s+1/,
+  );
+});
+
+for (let runtime of ["node", "bun", "deno"]) {
+  let cli =
+    runtime === "deno" ? [runtime, "run", "--allow-read", BIN] : [runtime, BIN];
+  describe(runtime, () => {
+    test("runs the file directly without flags", () => {
+      let { stdout } = execute([runtime, "test.mjs"]);
+      assert.match(stdout, /Passed:\s+3/);
+      assert.equal(stdout.match(/Total:/g)?.length, 1);
+    });
+    test("runs all discovered files from the selected cwd", () => {
+      let flags = [
+        "-C",
+        "project",
+        "-r",
+        "./setup.mjs",
+        "-r",
+        "./setup.cjs",
+        "--no-color",
+      ];
+      for (let args of [[], ["tests"]]) {
+        let { stdout } = execute([...cli, ...flags, ...args]);
+        assert.match(stdout, /\.\/project\/tests\/nested\/100% file.js/);
+        assert.match(stdout, /percent/);
+        assert.match(stdout, /selected/);
+        assert.match(stdout, /decoy/);
+        assert.doesNotMatch(stdout, /types\.d\./);
+        assert.match(stdout, /Passed:\s+4/);
+        assert.equal(stdout.match(/Total:/g)?.length, 1);
+      }
+    });
+    test("matches names before formatting them, without treating # as a fragment", () => {
+      let { stdout } = execute([
+        ...cli,
+        "tests",
+        "^suite\\.mjs#one\\.mjs$",
+        "--cwd",
+        "project",
+        "--no-color",
+      ]);
+      assert.match(stdout, /\.\/project\/tests\/suite\.mjs#one\.mjs/);
+      assert.match(stdout, /selected/);
+      assert.doesNotMatch(stdout, /decoy/);
+      assert.match(stdout, /Passed:\s+1/);
+      if (process.platform !== "win32")
+        assert.match(execute([...cli, "special", "two"]).stdout, /Passed:\s+3/);
+    });
+    test("combines ignores", () => {
+      let { stdout } = execute([
+        ...cli,
+        "project/tests",
+        "-i",
+        "nested",
+        "-i",
+        "#one",
+      ]);
+      assert.match(stdout, /decoy/);
+      assert.match(stdout, /Passed:\s+1/);
+    });
+    test("reports every failure and runs cleanup once per test", () => {
+      for (let cmd of [
+        [runtime, "failures.mjs"],
+        [...cli, ".", "^failures\\.mjs$", "--no-color"],
+      ]) {
+        let { stdout } = execute(cmd, 1);
+        for (let text of [
+          "before error",
+          "after setup",
+          "body error",
+          "Caused by: inner error",
+          "before.each error",
+          "teardown error",
+          "after error",
+          "last cleanup",
+          "null",
+          "undefined",
+          "string rejected",
+          "plain object",
+          "42",
+          "Symbol(reason)",
+          "foo↵",
+          "ran last",
+        ])
+          assert.ok(stdout.includes(text), stdout);
+        assert.equal(stdout.match(/cleanup: /g)?.length, 3);
+        assert.equal(stdout.match(/second cleanup/g)?.length, 3);
+        assert.doesNotMatch(stdout, /blocked test ran/);
+        assert.match(stdout, /Passed:\s+1/);
+        assert.match(stdout, /Failures:\s+14/);
+      }
+    });
+    test("honors --no-color in the report and diff", () => {
+      let args = [...cli, ".", "^failures\\.mjs$"];
+      assert.doesNotMatch(
+        execute([...args, "--no-color"], 1, { FORCE_COLOR: "1" }).stdout,
+        /\x1b/,
+      );
+      assert.match(execute([...args, "--color"], 1).stdout, /\x1b/);
+    });
+    test("stops on the first failure, after cleanup", () => {
+      let { stdout } = execute([...cli, "bail", "-b"], 1);
+      assert.match(stdout, /first error/);
+      assert.match(stdout, /always cleanup/);
+      assert.doesNotMatch(stdout, /later test|later file/);
+    });
+    test("applies focus, skip and quiet flags", () => {
+      let focused = execute([...cli, "flags"]).stdout;
+      assert.match(focused, /focused/);
+      assert.doesNotMatch(focused, /normal|was skipped/);
+      let all = execute([
+        ...cli,
+        "flags",
+        "--no-only",
+        "--no-skip",
+        "--quiet",
+      ]).stdout;
+      assert.match(all, /Passed:\s+3/);
+      assert.doesNotMatch(all, /•|flags\/a/);
+    });
+    test("doesn't succeed on an early exit or unresolved promise", () => {
+      for (let file of ["exit", "pending"]) {
+        for (let cmd of [
+          [runtime, file + ".mjs"],
+          [...cli, ".", `^${file}\\.mjs$`],
+        ]) {
+          assert.match(execute(cmd, 1).stderr, /Exiting early/);
+        }
+      }
+    });
+    test("runs several programmatic batches without replaying them", () => {
+      let args =
+        runtime === "deno" ? [runtime, "run", "--allow-read"] : [runtime];
+      let { stdout } = execute([...args, "program.mjs"]);
+      assert.equal(stdout.match(/manual pass/g)?.length, 2);
+      assert.equal(stdout.match(/Total:/g)?.length, 3);
+      assert.doesNotMatch(stdout, /native code/);
+    });
+    if (runtime !== "node" || Bun.semver.satisfies(NODE, "^22.18 || >=23.6")) {
+      test("executes native TypeScript files directly and via discovery", () => {
+        assert.match(execute([runtime, "typed.ts"]).stdout, /Passed:\s+1/);
+        assert.match(
+          execute([...cli, ".", "^typed\\.ts$"]).stdout,
+          /Passed:\s+1/,
+        );
+      });
+    }
+  });
+}
+
+test("checks a strict NodeNext consumer against the packed declarations", async () => {
+  await Bun.write(
+    join(ROOT, "tsconfig.json"),
+    JSON.stringify({
+      compilerOptions: {
+        strict: true,
+        module: "NodeNext",
+        target: "ES2022",
+        types: [],
+        noEmit: true,
+      },
+      files: ["api.mts"],
+    }),
+  );
+  await Bun.write(
+    join(ROOT, "api.mts"),
+    `
+    import { suite, exec } from "uvu";
+    import * as assert from "uvu/assert";
+    import * as diff from "uvu/diff";
+    import { parse } from "uvu/parse";
+    import { run } from "uvu/run";
+    import type { Test, Callback, Result } from "uvu";
+    import type { Options, Suite } from "uvu/parse";
+
+    let ctx = {count: 1};
+    let t: Test<typeof ctx> = suite("math", ctx);
+    let callback: Callback<typeof ctx> = state => state.count++;
+    t.before.each(callback);
+    t("typed", async ({count, __test__, __suite__}) => {
+      assert.is(count, 2);
+      assert.equal({count}, {count: 2});
+      assert.type(__test__, "string");
+      assert.match(__suite__, /math/);
+      assert.type(1n, "bigint");
+      assert.not.type(1n, "symbol");
+      assert.throws(() => assert.unreachable(), error => error instanceof assert.Assertion);
+      await assert.rejects(Promise.reject(null), value => value === null);
+      await assert.not.rejects(Promise.resolve());
+    });
+    let ok: boolean = await t.run();
+    let result: Result = await exec();
+    let options: Options = {cwd:"project", ignore:/setup/};
+    let files: Suite[] = (await parse("tests", undefined, options)).suites;
+    result = await run(files, {bail:true});
+    let report: string = diff.compare(result.passed, 2);
+    new assert.Assertion({details:true});
+    new assert.Assertion({message:report});
+    function narrow(value: unknown) {
+      assert.ok(value);
+      assert.instance(value, Error);
+      value.message.toLowerCase();
+    }
+  `,
+  );
+  execute(["bun", "check"]);
+  let tsc = Bun.spawnSync(["bunx", "tsc", "-p", join(ROOT, "tsconfig.json")], {
+    cwd: join(import.meta.dir, ".."),
+  });
+  assert.equal(tsc.exitCode, 0, tsc.stdout.toString() + tsc.stderr.toString());
+  await Bun.write(
+    join(ROOT, "api.mts"),
+    `
+    import * as assert from "uvu/assert";
+    assert.is(1, "1");
+    assert.equal({id: 1}, {id: "1"});
+    assert.type(42, "array");
+  `,
+  );
+  let { stdout, stderr } = execute(["bun", "check"], 1);
+  assert.match(stdout + stderr, /3 errors/);
+});
