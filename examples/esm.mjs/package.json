@@ -4,6 +4,6 @@
     "test": "uvu tests"
   },
   "devDependencies": {
-    "uvu": "^0.5.0"
+    "uvu": "file:../.."
   }
 }
