@@ -14,7 +14,7 @@ const styles = {
 
 const runtime = typeof process === "undefined" ? undefined : process;
 const env = runtime?.versions?.deno ? undefined : runtime?.env;
-let enabled =
+export let enabled =
   env?.NO_COLOR == null &&
   !env?.NODE_DISABLE_COLORS &&
   env?.TERM !== "dumb" &&

@@ -1,4 +1,4 @@
-import { paint } from "./color.js";
+import { enabled, paint } from "./color.js";
 import * as diff from "./diff.js";
 import { message } from "./message.js";
 
@@ -6,6 +6,8 @@ const INTERNAL = /^\s*at .*(?:\(|\s)(?:node:|internal\/)/;
 const GUTTER = "\n        ";
 
 export function write(text: string) {
+  if (!enabled && text.includes("\x1b"))
+    text = text.replace(/\x1b\[[\d;:]*m/g, "");
   if (typeof process !== "undefined" && process.stdout?.write)
     process.stdout.write(text);
   else console.log(text);
@@ -20,15 +22,14 @@ export function format(name: string, suite: string, error: unknown): string {
   while (true) {
     if (error && typeof error === "object" && seen.has(error))
       return text + "[Circular]\n";
-    text += message(error);
-    if (!error || typeof error !== "object") break;
+    let description = message(error);
+    if (!error || typeof error !== "object") return text + description + "\n";
     seen.add(error);
     try {
       let op =
         "operator" in error && typeof error.operator === "string"
           ? error.operator
           : "";
-      if (op) text += paint("dim", `  (${op})`);
       let details = "details" in error ? error.details : undefined;
       if ("actual" in error && !op.includes("not")) {
         if (
@@ -36,28 +37,32 @@ export function format(name: string, suite: string, error: unknown): string {
           "code" in error &&
           error.code === "ERR_ASSERTION"
         ) {
+          if ("generatedMessage" in error && error.generatedMessage)
+            description = description.split("\n", 1)[0] ?? description;
           details = diff.compare(error.actual, error.expected);
         } else if (details === true && "expects" in error) {
           details = diff.compare(error.actual, error.expects);
         }
       }
+      if (op) description += paint("dim", `  (${op})`);
       if (typeof details === "string" && details)
-        text += "\n" + GUTTER + details.trimEnd().split("\n").join(GUTTER);
+        description +=
+          "\n" + GUTTER + details.trimEnd().split("\n").join(GUTTER);
       if ("stack" in error && typeof error.stack === "string") {
-        let lines = error.stack
-          .split("\n")
-          .slice(1)
+        let stack = error.stack.split("\n");
+        let index = stack.findIndex((line) => /^\s*at /.test(line));
+        let lines = stack
+          .slice(index < 0 ? 1 : index)
           .map((line) => line.trim())
           .filter((line) => line && !INTERNAL.test(line));
         if (lines.length)
-          text += paint("gray", "\n\n    " + lines.join("\n    "));
+          description += paint("gray", "\n\n    " + lines.join("\n    "));
       }
-      if (!("cause" in error)) break;
+      if (!("cause" in error)) return text + description + "\n";
       error = error.cause;
-      text += "\n\n    Caused by: ";
+      text += description + "\n\n    Caused by: ";
     } catch {
-      break;
+      return text + description + "\n";
     }
   }
-  return text + "\n";
 }

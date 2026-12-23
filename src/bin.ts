@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { readFileSync } from "node:fs";
 import { isAbsolute, relative, sep } from "node:path";
-import { parseArgs } from "node:util";
+import { inspect, parseArgs, stripVTControlCharacters } from "node:util";
 import * as color from "./color.js";
 import { parse } from "./parse.js";
 import { run } from "./run.js";
@@ -70,7 +70,11 @@ async function main() {
   });
 }
 
-main().catch((error) => {
-  console.error(error);
+main().catch((error: unknown) => {
+  if (process.argv.includes("--no-color"))
+    process.stderr.write(
+      stripVTControlCharacters(inspect(error, { colors: false })) + "\n",
+    );
+  else console.error(error);
   process.exitCode = 1;
 });

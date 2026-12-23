@@ -112,6 +112,21 @@ beforeAll(async () => {
   execute(["bun", "install", "--ignore-scripts"]);
   let files: Record<string, string> = {
     "test.mjs": ESM,
+    "browser.mjs": `
+      import {test} from "uvu";
+      import * as assert from "uvu/assert";
+      test("browser", () => assert.equal({one:1},{one:1}));
+      test.run();`,
+    "native.mjs": `
+      import {test} from "uvu";
+      import * as assert from "node:assert/strict";
+      test("native", () => assert.deepEqual({one:1}, {one:2}));
+      test.run();`,
+    "maps/original.ts": `
+      import {test} from "uvu";
+      let value: number = 1;
+      test("maps", () => { if (value) throw Error("mapped") });
+      test.run();`,
     "require.cjs": CJS,
     "typed.ts": `import {test} from "uvu"; let value: number = 1; test("typed", () => { if (value !== 1) throw Error() }); test.run();`,
     "failures.mjs": FAILURES,
@@ -218,6 +233,37 @@ test("the tarball ships a single ESM graph, types and the installed CLI", async 
     execute([...command, "project/tests", "^suite\\.mjs#one"]).stdout,
     /selected/,
   );
+});
+
+test("bundles for browsers and runs from stdin", async () => {
+  let [bundle] = (
+    await Bun.build({
+      entrypoints: [join(ROOT, "browser.mjs")],
+      target: "browser",
+      format: "iife",
+    })
+  ).outputs;
+  assert.ok(bundle);
+  let child = Bun.spawnSync(["node"], {
+    cwd: ROOT,
+    stdin: new Uint8Array(await bundle.arrayBuffer()),
+  });
+  assert.equal(child.exitCode, 0, child.stderr.toString());
+  assert.match(child.stdout.toString(), /Passed:\s+1/);
+});
+
+test("uses source maps for Node CLI failures", () => {
+  execute([
+    "bun",
+    "build",
+    "maps/original.ts",
+    "--target=node",
+    "--packages=external",
+    "--sourcemap=inline",
+    "--outfile=maps/bundle.mjs",
+  ]);
+  let { stdout } = execute(["node", BIN, "maps", "bundle"], 1);
+  assert.match(stdout, /original\.ts:4:/);
 });
 
 test(`Node ${NODE} can require all five ESM entries`, () => {
@@ -330,6 +376,23 @@ for (let runtime of ["node", "bun", "deno"]) {
         /\x1b/,
       );
       assert.match(execute([...args, "--color"], 1).stdout, /\x1b/);
+    });
+    test("strips colors in native assertions and CLI errors too", () => {
+      let env = { FORCE_COLOR: "1" };
+      let native = execute(
+        [...cli, ".", "^native\\.mjs$", "--no-color"],
+        1,
+        env,
+      );
+      assert.match(native.stdout, /FAIL/);
+      assert.doesNotMatch(native.stdout, /\x1b/);
+      let missing = execute(
+        [...cli, "missing-directory", "--no-color"],
+        1,
+        env,
+      );
+      assert.match(missing.stderr, /missing-directory/);
+      assert.doesNotMatch(missing.stderr, /\x1b/);
     });
     test("stops on the first failure, after cleanup", () => {
       let { stdout } = execute([...cli, "bail", "-b"], 1);

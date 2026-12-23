@@ -50,3 +50,8 @@ test("reports throws without Error properties", () => {
     /Unprintable/,
   );
 });
+
+test("does not repeat a multiline message from the stack", () => {
+  let output = report.format("fail", "", new Error("one\nsecond line"));
+  assert.equal(output.match(/second line/g)?.length, 1);
+});
