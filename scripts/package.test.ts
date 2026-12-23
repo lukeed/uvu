@@ -461,6 +461,7 @@ test("checks a strict NodeNext consumer against the packed declarations", async 
         strict: true,
         module: "NodeNext",
         target: "ES2022",
+        lib: ["ES2022"],
         types: [],
         noEmit: true,
       },

@@ -33,7 +33,7 @@ type File = { name: string; load: () => Promise<unknown> };
 export type Batch = {
   options: Options;
   scope?: Scope;
-  timer?: ReturnType<typeof setTimeout>;
+  cancel?: () => void;
   color: boolean;
   result: Result;
   start: number;
@@ -69,7 +69,8 @@ export function enqueue(
   let batch = host[BATCH];
   if (!batch) {
     batch = start({});
-    batch.timer = setTimeout(exec);
+    let timer = setTimeout(exec);
+    batch.cancel = () => clearTimeout(timer);
   }
   return (batch.pending = batch.pending.then(() => {
     if (batch.options.bail && batch.result.failures.length) return false;
@@ -126,10 +127,8 @@ async function finish(batch: Batch, files?: File[]): Promise<Result> {
 /** Wait for queued suites and get the totals, e.g. `test.run(); await exec()`. */
 export function exec(bail = false): Promise<Result> {
   let batch = host[BATCH] ?? start({});
-  if (batch.timer !== undefined) {
-    clearTimeout(batch.timer);
-    batch.timer = undefined;
-  }
+  batch.cancel?.();
+  batch.cancel = undefined;
   if (bail) batch.options.bail = true;
   if (batch.file != null) return drain(batch);
   return (batch.done ??= finish(batch));
