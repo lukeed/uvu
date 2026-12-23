@@ -83,6 +83,17 @@ assert.instance([1, 2, 3], Array);
 assert.instance(/foobar/gi, RegExp);
 ```
 
+### match(actual: string, expects: RegExp | String, msg?: Message)
+Assert that `actual` matches the `expects` pattern.
+
+When `expects` is a regular expression, it must match the `actual` value.
+When `expects` is a string, it must exist within the `actual` value as a substring.
+
+```js
+assert.match('hello world', 'wor');
+assert.match('hello world', /^hel/);
+```
+
 ### snapshot(actual: string, expects: string, msg?: Message)
 Assert that `actual` matches the `expects` multi-line string.
 
@@ -118,6 +129,19 @@ const OOPS = () => (null)[0];
 assert.throws(() => OOPS());
 assert.throws(() => OOPS(), /Cannot read property/);
 assert.throws(() => OOPS(), err => err instanceof TypeError);
+```
+
+If you are trying to assert that an `async` function throws an Error, the following approach [is recommended](https://github.com/lukeed/uvu/issues/35#issuecomment-896270152):
+
+```js
+try {
+  await asyncFnThatThrows();
+  assert.unreachable('should have thrown');
+} catch (err) {
+  assert.instance(err, Error);
+  assert.match(err.message, 'something specific');
+  assert.is(err.code, 'ERROR123');
+}
 ```
 
 ### unreachable(msg?: Message)
@@ -176,6 +200,17 @@ assert.not.instance([1, 2, 3], String);
 assert.not.instance(/foobar/gi, Date);
 ```
 
+### not.match(actual: string, expects: RegExp | String, msg?: Message)
+Assert that `actual` does not match the `expects` pattern.
+
+When `expects` is a regular expression, it must not match the `actual` value.
+When `expects` is a string, it must not exist within the `actual` value as a substring.
+
+```js
+assert.not.match('hello world', 'other');
+assert.not.match('hello world', /other/g);
+```
+
 ### not.snapshot(actual: string, expects: string, msg?: Message)
 Assert that `actual` does not match the `expects` snapshot.
 
@@ -207,9 +242,9 @@ const FAIL = () => {
 
 assert.not.throws(() => PASS()); //=> pass
 assert.not.throws(() => FAIL()); //=> fails
-assert.not.throws(() => FAIL(), /Oops/); //=> pass
-assert.not.throws(() => FAIL(), /foobar/); //=> fails
-assert.not.throws(() => FAIL(), err => err.message.length > 0); //=> pass
+assert.not.throws(() => FAIL(), /Oops/); //=> fails
+assert.not.throws(() => FAIL(), /foobar/); //=> pass
+assert.not.throws(() => FAIL(), err => err.message.length > 0); //=> fails
 ```
 
 ### Assertion(options)

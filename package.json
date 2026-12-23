@@ -12,22 +12,27 @@
   },
   "exports": {
     ".": {
+      "types": "./index.d.ts",
       "require": "./dist/index.js",
       "import": "./dist/index.mjs"
     },
     "./assert": {
+      "types": "./assert/index.d.ts",
       "require": "./assert/index.js",
       "import": "./assert/index.mjs"
     },
     "./diff": {
+      "types": "./diff/index.d.ts",
       "require": "./diff/index.js",
       "import": "./diff/index.mjs"
     },
     "./parse": {
+      "types": "./parse/index.d.ts",
       "require": "./parse/index.js",
       "import": "./parse/index.mjs"
     },
     "./run": {
+      "types": "./run/index.d.ts",
       "require": "./run/index.js",
       "import": "./run/index.mjs"
     }
@@ -43,7 +48,6 @@
   ],
   "modes": {
     "diff": "src/diff.js",
-    "parse": "src/parse.js",
     "assert": "src/assert.js",
     "default": "src/index.js"
   },
@@ -65,13 +69,13 @@
     "dequal": "^2.0.0",
     "diff": "^5.0.0",
     "kleur": "^4.0.3",
-    "sade": "^1.7.3",
-    "totalist": "^2.0.0"
+    "sade": "^1.7.3"
   },
   "devDependencies": {
     "bundt": "1.1.1",
     "esm": "3.2.25",
-    "module-alias": "2.2.2"
+    "module-alias": "2.2.2",
+    "totalist": "2.0.0"
   },
   "_moduleAliases": {
     "uvu": "src/index.js",
