@@ -2,10 +2,7 @@ node_modules
 .DS_Store
 *-lock.*
 *.lock
+!bun.lock
 *.log
-
-/*.d.ts
-
+*.tgz
 /dist
-/assert
-/diff
