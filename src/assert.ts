@@ -1,5 +1,6 @@
-import { circularDeepEqual } from "fast-equals";
+import { createCustomEqual } from "fast-equals";
 import * as diff from "./diff.js";
+import { keys } from "./keys.js";
 import { message } from "./message.js";
 
 /** Customize an assertion failure, e.g. `ok(ready, "Not ready")`. */
@@ -61,8 +62,13 @@ function fail(
   details?: string,
 ): never {
   if (msg instanceof Error) throw msg;
-  if (operator === "is" || operator === "equal")
-    details = diff.compare(actual, expects);
+  if (operator === "is" || operator === "equal") {
+    try {
+      details = diff.compare(actual, expects);
+    } catch (error) {
+      details = `Could not compare values: ${message(error)}`;
+    }
+  }
   throw new Assertion({
     operator,
     actual,
@@ -102,13 +108,33 @@ export namespace is {
   }
 }
 
+const same = createCustomEqual({
+  circular: true,
+  createCustomConfig: () => ({
+    areObjectsEqual(
+      a: Record<PropertyKey, unknown>,
+      b: Record<PropertyKey, unknown>,
+      state,
+    ) {
+      if (Object.getPrototypeOf(a) !== Object.getPrototypeOf(b)) return false;
+      let fields = keys(a);
+      if (fields.length !== keys(b).length) return false;
+      for (let key of fields) {
+        if (!Object.prototype.propertyIsEnumerable.call(b, key)) return false;
+        if (!state.equals(a[key], b[key], key, key, a, b, state)) return false;
+      }
+      return true;
+    },
+  }),
+});
+
 /** Assert deep equality, e.g. `equal(result, { count: 1 })`. */
 export function equal<T, U extends T = T>(
   actual: T,
   expects: U,
   msg?: Message,
 ): asserts actual is U {
-  if (!circularDeepEqual(actual, expects))
+  if (!same(actual, expects))
     fail("equal", actual, expects, msg, "Expected values to be deeply equal:");
 }
 
@@ -284,7 +310,7 @@ export namespace not {
 
   /** Assert deep inequality, e.g. `not.equal(before, after)`. */
   export function equal(actual: unknown, expects: unknown, msg?: Message) {
-    if (circularDeepEqual(actual, expects))
+    if (same(actual, expects))
       fail(
         "not.equal",
         actual,

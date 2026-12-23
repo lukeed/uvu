@@ -331,3 +331,32 @@ describe("rejects", () => {
     );
   });
 });
+
+test("equal considers enumerable symbol keys and object prototypes", () => {
+  let key = Symbol("key");
+  let value = { [key]: 1 };
+  assert.equal(value, { [key]: 1 });
+  assert.not.equal(value, { [key]: 2 });
+  assert.not.equal({ value }, { value: {} });
+  assert.not.equal(
+    { __proto__: null, constructor: "plain" },
+    { constructor: "plain" },
+  );
+  assert.equal(Object.freeze({ x: 1 }), { x: 1 });
+  assert.equal(Object.defineProperty({}, key, { value: 1 }), {});
+  check.throws(() => assert.equal(value, { [key]: 2 }), {
+    details: /Symbol\(key\)/,
+  });
+});
+
+test("a failed diff cannot replace the assertion", () => {
+  let invalid = {
+    get value(): number {
+      throw Error("cannot read");
+    },
+  };
+  check.throws(() => assert.is(invalid, { value: 2 }), {
+    name: "Assertion",
+    details: /cannot read/,
+  });
+});

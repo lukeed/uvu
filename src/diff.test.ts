@@ -900,9 +900,9 @@ describe("stringify", () => {
   // Not currently supporting :: Object(BigInt(3)) && Object(4n)
   test("should handle `BigInt` values correctly", () => {
     let bigint = 100n;
-    assert.equal(diff.stringify(BigInt(1)), '"1"');
-    assert.equal(diff.stringify(bigint), '"100"');
-    assert.equal(diff.stringify([BigInt(1), bigint]), '[\n  "1",\n  "100"\n]');
+    assert.equal(diff.stringify(BigInt(1)), "1n");
+    assert.equal(diff.stringify(bigint), "100n");
+    assert.equal(diff.stringify([BigInt(1), bigint]), "[\n  1n,\n  100n\n]");
   });
 });
 
@@ -987,4 +987,27 @@ describe("regressions", () => {
     set.add(set);
     assert.match(diff.stringify(set), /\[Circular\]/);
   });
+});
+
+test("shows values that JSON would lose or confuse with strings", () => {
+  for (let [a, b] of [
+    [NaN, "[__NAN__]"],
+    [Infinity, null],
+    [undefined, "[__VOID__]"],
+    [1n, "1"],
+    [() => 0, "[Function]"],
+    [Symbol("key"), "Symbol(key)"],
+    [new Error("first"), new Error("second")],
+    [new ArrayBuffer(1), new ArrayBuffer(2)],
+  ]) {
+    let text = strip(diff.compare({ value: a }, { value: b }));
+    assert.match(text, /(?:Expected|Actual):/);
+  }
+  let item = {
+    toJSON() {
+      throw Error("called");
+    },
+  };
+  assert.match(diff.compare(item, {}), /toJSON/);
+  assert.match(diff.compare(Object.create(null), /a/), /null·prototype/);
 });

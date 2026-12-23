@@ -1,5 +1,6 @@
 import * as diff from "@lukeed/diff";
 import { paint } from "./color.js";
+import { keys } from "./keys.js";
 
 function pretty(value: string) {
   return value.replace(/ /g, "·").replace(/\t/g, "→").replace(/\r?\n/g, "↵");
@@ -17,7 +18,7 @@ function row(op: diff.Op, text: string) {
   return paint("gray", "··" + pretty(text)) + "\n";
 }
 
-function object(value: unknown): value is Record<string, unknown> {
+function object(value: unknown): value is Record<PropertyKey, unknown> {
   return value !== null && typeof value === "object";
 }
 
@@ -143,17 +144,23 @@ export function sort(input: unknown, expect: unknown): unknown {
       value instanceof Date ||
       value instanceof RegExp ||
       value instanceof Map ||
-      value instanceof Set
+      value instanceof Set ||
+      value instanceof Error ||
+      value instanceof ArrayBuffer ||
+      ArrayBuffer.isView(value)
     )
       return value;
-    let target = object(other) ? other : {};
+    let target: Record<PropertyKey, unknown> = object(other) ? other : {};
     let result = {};
     seen.set(value, result);
-    let keys = new Set([...Object.keys(target), ...Object.keys(value)]);
-    for (let key of keys) {
-      if (Object.hasOwn(value, key)) {
+    let fields = new Set([...keys(target), ...keys(value)]);
+    for (let key of fields) {
+      if (Object.prototype.propertyIsEnumerable.call(value, key)) {
         Object.defineProperty(result, key, {
-          value: align(value[key], target[key]),
+          value: align(
+            value[key],
+            Object.hasOwn(target, key) ? target[key] : undefined,
+          ),
           enumerable: true,
         });
       }
@@ -176,37 +183,72 @@ export function circular() {
     if (!object(value)) return value;
     while (parents.length && parents.at(-1)?.view !== this) parents.pop();
     if (parents.some((item) => item.value === value)) return "[Circular]";
-    let view =
-      value instanceof Map
-        ? { Map: [...value] }
-        : value instanceof Set
-          ? { Set: [...value] }
-          : value;
+    let view = display(value);
     parents.push({ value, view });
     return view;
   };
 }
 
+function display(value: object) {
+  if (value instanceof Map) return { Map: [...value] };
+  if (value instanceof Set) return { Set: [...value] };
+  if (value instanceof Error) {
+    let { name, message, cause } = value;
+    return cause === undefined ? { name, message } : { name, message, cause };
+  }
+  if (value instanceof ArrayBuffer)
+    return { ArrayBuffer: [...new Uint8Array(value)] };
+  if (value instanceof DataView)
+    return {
+      DataView: [
+        ...new Uint8Array(value.buffer, value.byteOffset, value.byteLength),
+      ],
+    };
+  return value;
+}
+
 /** Format values for a diff, e.g. `stringify({ missing: undefined })`. */
 export function stringify(input: unknown): string {
-  return JSON.stringify(input, circular(), 2)
-    .replace(/"\[__NAN__\]"/g, "NaN")
-    .replace(/"\[__VOID__\]"/g, "undefined")
-    .replace(/"\[Function\]"/g, "[Function]");
+  let parents = new Set<object>();
+  function print(value: unknown, indent: string): string {
+    if (typeof value === "string") return JSON.stringify(value);
+    if (typeof value === "function") return "[Function]";
+    if (typeof value === "bigint") return `${value}n`;
+    if (!object(value) || value instanceof RegExp) return String(value);
+    if (value instanceof Date)
+      return Number.isNaN(+value) ? "Invalid Date" : value.toISOString();
+    if (parents.has(value)) return "[Circular]";
+    parents.add(value);
+    let next = indent + "  ";
+    let parts: string[] = [];
+    let view = display(value);
+    if (Array.isArray(view)) {
+      for (let item of view) parts.push(print(item, next));
+    } else if (object(view)) {
+      for (let key of keys(view)) {
+        let label =
+          typeof key === "symbol" ? `[${String(key)}]` : JSON.stringify(key);
+        parts.push(label + ": " + print(view[key], next));
+      }
+    }
+    parents.delete(value);
+    let body = parts.length
+      ? "\n" + next + parts.join(",\n" + next) + "\n" + indent
+      : "";
+    return Array.isArray(view) ? `[${body}]` : `{${body}}`;
+  }
+  return print(input, "");
+}
+
+function label(value: object) {
+  let prototype: object | null = Object.getPrototypeOf(value);
+  return prototype?.constructor?.name ?? "[null prototype]";
 }
 
 /** Pick a diff for the values, e.g. `compare({ a: 1 }, { a: 2 })`. */
 export function compare(input: unknown, expect: unknown): string {
   if (Array.isArray(input) && Array.isArray(expect))
     return arrays(input, expect);
-  if (input instanceof Date && expect instanceof Date) {
-    return chars(
-      Number.isNaN(+input) ? "Invalid Date" : input.toISOString(),
-      Number.isNaN(+expect) ? "Invalid Date" : expect.toISOString(),
-    );
-  }
-  if (input instanceof RegExp || expect instanceof RegExp)
-    return chars(String(input), String(expect));
   let a = object(input) ? stringify(sort(input, expect)) : input;
   let b = object(expect) ? stringify(expect) : expect;
   if (
@@ -214,8 +256,8 @@ export function compare(input: unknown, expect: unknown): string {
     object(expect) &&
     Object.getPrototypeOf(input) !== Object.getPrototypeOf(expect)
   ) {
-    a = `${input.constructor?.name ?? "[null prototype]"} ${a}`;
-    b = `${expect.constructor?.name ?? "[null prototype]"} ${b}`;
+    a = `${label(input)} ${a}`;
+    b = `${label(expect)} ${b}`;
   }
   if (
     (typeof a === "string" && a.includes("\n")) ||
