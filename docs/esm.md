@@ -1,90 +1,64 @@
-# ES Modules
+# Moving to 1.0
 
-EcmaScript Modules have landed in Node.js (> 12.x)! Check out the official language documentation<sup>[[1](https://nodejs.org/api/esm.html#esm_modules_ecmascript_modules)][[2](https://nodejs.org/api/packages.html)]</sup> to learn more.
+uvu ships one set of ES modules. No CommonJS build, no `-r esm`.
 
-...but, here's the **TL;DR:**
+## `import` & `require`
 
-* by default, only files with `.mjs` extension are treated as ESM
-* by default, `.js` – and now `.cjs` – files are treated as CommonJS
-* by defining `"type": "module"` in your `package.json` file, all `.js` files are treated as ESM
-* when using ESM, any `import`s must reference the _full_ filepath, including its extension
-* the `.cjs` extension is _always_ CommonJS, even if `"type": "module"` is defined
+| Node          | `import` | `require(esm)`                  |
+| ------------- | -------- | ------------------------------- |
+| 20.17–20.18   | Yes      | `--experimental-require-module` |
+| 20.19+ (20.x) | Yes      | Yes                             |
+| 22.1–22.11    | Yes      | `--experimental-require-module` |
+| 22.12+        | Yes      | Yes                             |
 
-## Examples
+Node 21 isn’t in the range. Node 22.0 has a loader bug when an `import()` and a `require()` share a dependency. On Node 22.12 you may still see an experimental warning.
 
-Knowing the above, there are a few ways we can use/integrate ESM into our `uvu` test suites!
-
-> **Important:** Only uvu v0.5.0+ has native ESM support
-
-### Native ESM – via `.mjs` files
-
-> Visit the working [`/examples/esm.mjs`](/examples/esm.mjs) demonstration~!
-
-This example only works in Node.js v12.0 and later. In other words, it requires that _both_ your test files _and_ your source files possess the `.mjs` extension. This is – by default – the only way Node.js will load ES Modules and allow them to import/reference one another.
-
-***PRO***
-
-* Modern
-* Native / less tooling
-
-***CON***
-
-* Requires Node.js 12.0 and later
-* Exposes you to CommonJS <-> ESM interop issues
-* Cannot test older Node.js versions – unless maintain a duplicate set of source _and_ test files
-
-
-### Polyfill – via `esm` package
-
-> Visit the working [`/examples/esm.loader`](/examples/esm.loader) demonstration~!
-
-Thanks to [`esm`](http://npmjs.com/package/esm), this example works in **all** Node.js versions. However, for best/consistent results, you **should avoid** using `.mjs` files when using this approach. This is because `esm` has some [limitations](https://www.npmjs.com/package/esm#extensions) and chooses not to interact/tamper with files that, by definition, should only be running with the native loader anyway.
-
-***PRO***
-
-* Makes ESM accessible to older Node.js versions
-* Solves (most) CommonJS <-> ESM interop issues
-* Only requires a simple `--require/-r` hook
-* Quick to attach and quick to execute
-
-***CON***
-
-* Not native
-* Not compatible with `.mjs` files
-
-
-### Native ESM – via `"type": "module"`
-
-> Visit the working [`/examples/esm.dual`](/examples/esm.dual) demonstration~!
-
-This example combines the best of both worlds! It makes use of native ESM in Node.js versions that support it, while still making it possible to run your tests in older/legacy Node.js versions.
-
-With `"type": "module"`, we are able to use ESM within `.js` files.
-Node 12.x and later to process those files as ESM, through native behavior.
-And then older Node.js versions can run/process the _same_ files by simply including the [`esm`](http://npmjs.com/package/esm) loader.
-
-At worst – all we have is a "duplicate" test script... which is much, much better than duplicating sets of files. We end up with something like this:
+For ES modules, use [`.mjs`](../examples/esm.mjs/) or put `"type": "module"` in your `package.json` and use `.js`. Include file extensions in relative imports. Your imports from uvu stay the same:
 
 ```js
-{
-  "type": "module",
-  // ...
-  "scripts": {
-    "test:legacy": "uvu -r esm tests",
-    "test:native": "uvu tests"
-  }
-}
+import { test } from "uvu";
+import * as assert from "uvu/assert";
 ```
 
-Your CI environment would execute the appropriate script according to its Node version :tada:
+In a [CommonJS file](../examples/esm.dual/), this still works:
 
-***PRO***
+```js
+const { test } = require("uvu");
+const assert = require("uvu/assert");
+```
 
-* Native when possible
-* No additional maintenance
-* Run tests in wider Node.js matrix
-* Easy to drop legacy support at anytime
+If your Node version needs the flag, pass it to **Node**. The CLI doesn’t need it to load uvu. Your `.cjs` file might!
 
-***CON***
+```sh
+node --experimental-require-module tests/math.cjs
+NODE_OPTIONS=--experimental-require-module uvu tests
+```
 
-* Defining `"type": "module"` may change how your package is consumed
+Use the `uvu` executable in your scripts. If you used `node node_modules/uvu/bin.js`, the file is now `node_modules/uvu/dist/bin.js`.
+
+## TypeScript
+
+The package ships JavaScript & `.d.ts` files. Your runtime loads your test files. For TypeScript that only needs its types stripped, try Bun, Deno, Node 22.18+ (22.x), or Node 23.6+:
+
+```sh
+node tests/math.ts
+bun tests/math.ts
+deno tests/math.ts
+```
+
+On earlier Node versions or for transforms like JSX, [preload a loader](../examples/typescript/):
+
+```sh
+bun add -d tsx
+uvu -r tsx tests
+node --import tsx tests/math.ts
+```
+
+The CLI skips `.d.ts`, `.d.mts` & `.d.cts` by default. A custom pattern takes precedence. [More on file matching](./cli.md#matching).
+
+## Tests & assertions
+
+- `test.run()` and `suite.run()` still queue tests. You can also `await` them for a boolean, or [get the totals](./api.uvu.md#results) with `exec()`.
+- Failed hooks, rejected promises and thrown values like `null` now fail the run. Cleanup runs once, even when the test fails.
+- [`assert.equal`](./api.assert.md) checks types more strictly and handles circular references. The diff shows missing final newlines as `↵`.
+- `assert.throws(fn, "message")` still gives the assertion a custom failure message. To check the thrown message, use a regular expression or pass a third argument. Use `await assert.rejects()` for promises.
