@@ -27,6 +27,8 @@ const { test } = require("uvu");
 const assert = require("uvu/assert");
 ```
 
+Deno can also load CommonJS. If the test uses `require()` to read a local file outside `node_modules`, add `--allow-read`, e.g. `deno run --allow-read tests/utils.cjs`.
+
 If your Node version needs the flag, pass it to **Node**. The CLI doesn’t need it to load uvu. Your `.cjs` file might!
 
 ```sh

@@ -119,6 +119,8 @@ Assert that `fn` throws synchronously. Without a matcher, any thrown value count
 - A predicate receives the thrown value and returns a boolean.
 - With **two** arguments, a string is your custom failure message. With **three**, the second argument is a substring to look for in the thrown message.
 
+For an exact match, use `/^expected$/`. The string `"expected"` is also a substring of `"unexpected"`!
+
 ```js
 const oops = () => {
   throw new TypeError("Missing name");

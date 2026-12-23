@@ -79,6 +79,8 @@ Written in TypeScript. All five entry points ship with type declarations.
 
 See the [examples](./examples/readme.md) for TypeScript, CommonJS, browser tests, monorepos, [coverage](./docs/coverage.md) & [watch mode](./docs/watch.md).
 
+[Coming from Jest?](./docs/migration.md)
+
 ## Development
 
 Run `mise install` and `bun install --frozen-lockfile` from the repo root. `bun check` checks types. `bun run test` includes a clean install of the tarball, so you’ll also test the files you’d ship. Use `bun run format` for [tidy](https://tidy.lukeed.com/).
