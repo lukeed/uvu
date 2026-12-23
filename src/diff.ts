@@ -1,0 +1,227 @@
+import * as diff from "@lukeed/diff";
+import { paint } from "./color.js";
+
+function pretty(value: string) {
+  return value.replace(/ /g, "·").replace(/\t/g, "→").replace(/\r?\n/g, "↵");
+}
+
+function title(op: diff.Op) {
+  if (op === diff.DELETE) return paint("actual", "Actual:") + "\n";
+  if (op === diff.INSERT) return paint("expected", "Expected:") + "\n";
+  return "";
+}
+
+function row(op: diff.Op, text: string) {
+  if (op === diff.DELETE) return paint("red", "--" + pretty(text)) + "\n";
+  if (op === diff.INSERT) return paint("green", "++" + pretty(text)) + "\n";
+  return paint("gray", "··" + pretty(text)) + "\n";
+}
+
+function object(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object";
+}
+
+/** Compare array items, e.g. `arrays([1, 2], [1, 3])`. */
+export function arrays(
+  input: readonly unknown[],
+  expect: readonly unknown[],
+): string {
+  if (input.some(object) || expect.some(object)) {
+    return lines(stringify(sort(input, expect)), stringify(expect));
+  }
+  let output = row(diff.EQUAL, "[");
+  for (let [op, items] of diff.arrays(input, expect)) {
+    output += title(op);
+    for (let item of items) output += row(op, `  ${stringify(item)},`);
+  }
+  return output + row(diff.EQUAL, "]");
+}
+
+/** Compare lines, optionally numbering them, e.g. `lines("one\n", "two\n", 1)`. */
+export function lines(input: string, expect: string, linenum = 0): string {
+  let output = "";
+  let width = String(linenum + expect.split("\n").length - 1).length;
+  let endings = input.endsWith("\n") !== expect.endsWith("\n");
+  let offset = 0,
+    target = 0;
+  for (let [op, text] of diff.lines(input, expect)) {
+    let removed = op === diff.DELETE;
+    if (op !== diff.INSERT) offset += text.length;
+    if (!removed) target += text.length;
+    let last = removed ? offset === input.length : target === expect.length;
+    let marker = endings && last && op !== diff.EQUAL && text.endsWith("\n");
+    let chunk = text.replace(/\n$/, "").split("\n");
+    output += title(op);
+    for (let [index, value] of chunk.entries()) {
+      if (linenum)
+        output += paint(
+          "dim",
+          "L" + String(linenum + index).padStart(width, "0") + " ",
+        );
+      if (value.endsWith("\r"))
+        value = value.slice(0, -1) + (op === diff.EQUAL ? "" : "␍");
+      if (marker && index === chunk.length - 1) value += "↵";
+      output += row(op, value || "↵");
+    }
+    if (linenum && !removed) linenum += chunk.length;
+  }
+  return output;
+}
+
+/** Show changes under a pair of strings, e.g. `chars("foo", "foe")`. */
+export function chars(input: string, expect: string): string {
+  let changes = diff.chars(input, expect);
+  let left = pretty(input),
+    right = pretty(expect);
+  let first = changes[0],
+    next = changes[1];
+  if (
+    changes[2] &&
+    left.length !== right.length &&
+    first?.[0] === diff.DELETE &&
+    next?.[0] === diff.INSERT
+  ) {
+    let delta = first[1].length - next[1].length;
+    if (delta > 0) right = " ".repeat(delta) + right;
+    else if (delta < 0) left = " ".repeat(-delta) + left;
+  }
+  let marks = "  ";
+  if (left.length === right.length) {
+    for (let i = 0; i < left.length; i++)
+      marks += left[i] === right[i] ? " " : "^";
+  } else {
+    let removed = 0;
+    for (let [op, text] of changes) {
+      let count = text.length;
+      if (op === diff.INSERT) count = Math.max(0, count - removed);
+      marks += (op === diff.EQUAL ? " " : "^").repeat(count);
+      removed = op === diff.DELETE ? count : 0;
+    }
+  }
+  return direct(left, right) + paint("red", marks.trimEnd());
+}
+
+/** Show both values and flag type differences, e.g. `direct(1, "1")`. */
+export function direct(
+  input: unknown,
+  expect: unknown,
+  lenA?: number,
+  lenB?: number,
+): string {
+  let a = String(input),
+    b = String(expect);
+  let width = Math.max(lenA ?? a.length, lenB ?? b.length);
+  let gutter = 4;
+  if (typeof input !== typeof expect) {
+    gutter = 2;
+    a = a.padEnd(width + gutter) + `[${typeof input}]`;
+    b = b.padEnd(width + gutter) + `[${typeof expect}]`;
+    width = Math.max(a.length, b.length);
+  }
+  let expected = paint("green", "++" + b.padEnd(width + gutter) + "(Expected)");
+  let actual = paint("red", "--" + a.padEnd(width + gutter) + "(Actual)");
+  return `${expected}\n${actual}\n`;
+}
+
+/**
+ * Align nested object keys without mutating either side, e.g. `sort({ b: 2, a:
+ * 1 }, { a: 1 })`.
+ */
+export function sort(input: unknown, expect: unknown): unknown {
+  let seen = new Map<object, unknown>();
+  function align(value: unknown, other: unknown): unknown {
+    if (!object(value)) return value;
+    if (seen.has(value)) return seen.get(value);
+    if (Array.isArray(value)) {
+      let copy: unknown[] = [];
+      seen.set(value, copy);
+      for (let [index, item] of value.entries())
+        copy.push(align(item, Array.isArray(other) ? other[index] : undefined));
+      return copy;
+    }
+    if (
+      value instanceof Date ||
+      value instanceof RegExp ||
+      value instanceof Map ||
+      value instanceof Set
+    )
+      return value;
+    let target = object(other) ? other : {};
+    let result = {};
+    seen.set(value, result);
+    let keys = new Set([...Object.keys(target), ...Object.keys(value)]);
+    for (let key of keys) {
+      if (Object.hasOwn(value, key)) {
+        Object.defineProperty(result, key, {
+          value: align(value[key], target[key]),
+          enumerable: true,
+        });
+      }
+    }
+    return result;
+  }
+  return align(input, expect);
+}
+
+/** Make a JSON replacer for cycles, e.g. `JSON.stringify(value, circular())`. */
+export function circular() {
+  let parents: { value: object; view: object }[] = [];
+  return function (this: object, key: string, value: unknown): unknown {
+    if (value === undefined) return "[__VOID__]";
+    if (typeof value === "number" && Number.isNaN(value)) return "[__NAN__]";
+    if (typeof value === "bigint") return String(value);
+    if (typeof value === "function") return "[Function]";
+    if (typeof value === "symbol" || value instanceof RegExp)
+      return String(value);
+    if (!object(value)) return value;
+    while (parents.length && parents.at(-1)?.view !== this) parents.pop();
+    if (parents.some((item) => item.value === value)) return "[Circular]";
+    let view =
+      value instanceof Map
+        ? { Map: [...value] }
+        : value instanceof Set
+          ? { Set: [...value] }
+          : value;
+    parents.push({ value, view });
+    return view;
+  };
+}
+
+/** Format values for a diff, e.g. `stringify({ missing: undefined })`. */
+export function stringify(input: unknown): string {
+  return JSON.stringify(input, circular(), 2)
+    .replace(/"\[__NAN__\]"/g, "NaN")
+    .replace(/"\[__VOID__\]"/g, "undefined")
+    .replace(/"\[Function\]"/g, "[Function]");
+}
+
+/** Pick a diff for the values, e.g. `compare({ a: 1 }, { a: 2 })`. */
+export function compare(input: unknown, expect: unknown): string {
+  if (Array.isArray(input) && Array.isArray(expect))
+    return arrays(input, expect);
+  if (input instanceof Date && expect instanceof Date) {
+    return chars(
+      Number.isNaN(+input) ? "Invalid Date" : input.toISOString(),
+      Number.isNaN(+expect) ? "Invalid Date" : expect.toISOString(),
+    );
+  }
+  if (input instanceof RegExp || expect instanceof RegExp)
+    return chars(String(input), String(expect));
+  let a = object(input) ? stringify(sort(input, expect)) : input;
+  let b = object(expect) ? stringify(expect) : expect;
+  if (
+    object(input) &&
+    object(expect) &&
+    Object.getPrototypeOf(input) !== Object.getPrototypeOf(expect)
+  ) {
+    a = `${input.constructor?.name ?? "[null prototype]"} ${a}`;
+    b = `${expect.constructor?.name ?? "[null prototype]"} ${b}`;
+  }
+  if (
+    (typeof a === "string" && a.includes("\n")) ||
+    (typeof b === "string" && b.includes("\n"))
+  )
+    return lines(String(a), String(b));
+  if (typeof a === "string" && typeof b === "string") return chars(a, b);
+  return direct(a, b);
+}
