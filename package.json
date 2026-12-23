@@ -55,7 +55,7 @@
   ],
   "dependencies": {
     "@lukeed/diff": "^1.1.0",
-    "dequal": "^2.0.3"
+    "fast-equals": "^6.4.4"
   },
   "devDependencies": {
     "@types/bun": "1.5.0",
