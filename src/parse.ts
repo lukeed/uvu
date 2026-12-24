@@ -1,3 +1,4 @@
+import { existsSync, readFileSync } from "node:fs";
 import { readdir } from "node:fs/promises";
 import { createRequire, isBuiltin } from "node:module";
 import { join, resolve } from "node:path";
@@ -44,18 +45,15 @@ export async function parse(
   let preloads = [options.require ?? []].flat().filter(Boolean);
 
   if (preloads.length) {
-    let base = pathToFileURL(join(cwd, "package.json"));
-    let local = createRequire(base);
+    let local = createRequire(join(cwd, "package.json"));
     for (let name of preloads) {
       if (isBuiltin(name) || name.startsWith("file:")) {
         await import(name);
         continue;
       }
-      try {
-        var href = pathToFileURL(local.resolve(name)).href;
-      } catch {
-        href = await fallback(name, cwd, base);
-      }
+      let file = lookup(local, name) ?? lookup(local, resolve(cwd, name));
+      let href = file ? pathToFileURL(file).href : importOnly(local, name);
+      if (!href) throw new Error(`Cannot find module "${name}"`);
       await import(href);
     }
   }
@@ -87,16 +85,32 @@ export async function parse(
   return { dir: root, suites, requires: preloads.length > 0 };
 }
 
-/** Support the old `-r tests/setup` shorthand and import-only package exports. */
-async function fallback(name: string, cwd: string, base: URL) {
+function lookup(local: NodeJS.Require, name: string) {
   try {
-    return pathToFileURL(createRequire(base).resolve(resolve(cwd, name))).href;
+    return local.resolve(name);
   } catch {
-    let esm = await import("import-meta-resolve");
-    try {
-      return esm.resolve(name, base.href);
-    } catch (error) {
-      throw new Error(`Cannot find module "${name}"`, { cause: error });
-    }
+    return undefined;
+  }
+}
+
+/** Require.resolve can't see exports that only have an import condition. */
+function importOnly(local: NodeJS.Require, name: string) {
+  let id = /^(?:@[^/]+\/)?[^/]+/.exec(name)?.[0];
+  if (!id || id.startsWith(".")) return;
+  for (let path of local.resolve.paths(id) ?? []) {
+    let file = join(path, id, "package.json");
+    if (!existsSync(file)) continue;
+    let { exports }: { exports?: Record<string, unknown> } = JSON.parse(
+      readFileSync(file, "utf8"),
+    );
+    let key = "." + name.slice(id.length);
+    let entry = exports?.[key] ?? (key === "." ? exports : undefined);
+    if (!entry || typeof entry !== "object" || !("import" in entry)) return;
+    let target = entry.import;
+    if (target && typeof target === "object" && "default" in target)
+      target = target.default;
+    if (typeof target === "string" && target.startsWith("./"))
+      return new URL(target, pathToFileURL(file)).href;
+    return;
   }
 }

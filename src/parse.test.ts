@@ -148,6 +148,27 @@ test("preloads files and installed modules from the given cwd, in order", async 
   assert.equal(await Bun.file(output).text(), "abcd");
 });
 
+test("resolves an import-only scoped subpath without exposing other files", async () => {
+  let cwd = join(ROOT, "scoped");
+  let pkg = join(cwd, "node_modules/@demo/init");
+  await Bun.write(
+    join(pkg, "package.json"),
+    JSON.stringify({
+      name: "@demo/init",
+      exports: { "./run": { import: { default: "./setup.mjs" } } },
+    }),
+  );
+  await Bun.write(join(pkg, "setup.mjs"), 'throw Error("in scoped setup")');
+  await assert.rejects(
+    parse(".", "", { cwd, require: "@demo/init/run" }),
+    /in scoped setup/,
+  );
+  await assert.rejects(
+    parse(".", "", { cwd, require: "@demo/init/setup.mjs" }),
+    /Cannot find module/,
+  );
+});
+
 test("distinguishes missing preloads from evaluation errors", async () => {
   await assert.rejects(
     parse(".", "", { cwd: ROOT, require: "missing-uvu-example" }),

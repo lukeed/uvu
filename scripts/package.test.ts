@@ -139,6 +139,13 @@ beforeAll(async () => {
       'import {test} from "uvu"; test("exit", () => process.exit(0)); test.run();',
     "pending.mjs":
       'import {test} from "uvu"; test("pending", () => new Promise(() => {})); test.run();',
+    "project/node_modules/only-import/package.json": JSON.stringify({
+      name: "only-import",
+      type: "module",
+      exports: { import: "./setup.js" },
+    }),
+    "project/node_modules/only-import/setup.js":
+      'globalThis.preloads += " third";',
     "project/setup.mjs":
       'await Promise.resolve(); globalThis.preloads = "first";',
     "project/setup.cjs": 'globalThis.preloads += " second";',
@@ -152,7 +159,7 @@ beforeAll(async () => {
     "project/tests/types.d.mts": 'throw Error("should not load types");',
     "project/tests/types.d.cts": 'throw Error("should not load types");',
     "project/tests/nested/preload.js":
-      'import {test} from "uvu"; test("setup", () => { if (globalThis.preloads !== "first second") throw Error("missing preload") }); test.run();',
+      'import {test} from "uvu"; test("setup", () => { if (globalThis.preloads !== "first second third") throw Error("missing preload") }); test.run();',
     "independent/a.mjs": `
       import {test} from "uvu";
       test.before(() => { throw Error("leaked hook") });
@@ -296,6 +303,8 @@ for (let runtime of ["node", "bun", "deno"]) {
         "./setup.mjs",
         "-r",
         "./setup.cjs",
+        "-r",
+        "only-import",
         "--no-color",
       ];
       for (let args of [[], ["tests"]]) {
