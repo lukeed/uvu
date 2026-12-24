@@ -519,10 +519,7 @@ test("checks a strict NodeNext consumer against the packed declarations", async 
   `,
   );
   execute(["bun", "check"]);
-  let tsc = Bun.spawnSync(["bunx", "tsc", "-p", join(ROOT, "tsconfig.json")], {
-    cwd: join(import.meta.dir, ".."),
-  });
-  assert.equal(tsc.exitCode, 0, tsc.stdout.toString() + tsc.stderr.toString());
+  execute(["deno", "check", "--no-lock", "api.mts"]);
   await Bun.write(
     join(ROOT, "api.mts"),
     `

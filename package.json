@@ -33,7 +33,8 @@
     "./package.json": "./package.json"
   },
   "files": [
-    "dist",
+    "dist/*.js",
+    "dist/*.d.ts",
     "license",
     "readme.md"
   ],
@@ -60,7 +61,6 @@
   },
   "devDependencies": {
     "@types/bun": "1.5.0",
-    "bump": "^1.2.0",
-    "typescript": "^7.1.2"
+    "bump": "^1.2.0"
   }
 }
