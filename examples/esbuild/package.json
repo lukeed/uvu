@@ -1,0 +1,11 @@
+{
+  "private": true,
+  "scripts": {
+    "test": "esbuild tests/*.ts --bundle --packages=external --platform=node --format=esm --sourcemap --outdir=build && uvu build"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "uvu": "file:../.."
+  },
+  "type": "module"
+}

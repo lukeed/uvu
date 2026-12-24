@@ -1,12 +1,11 @@
 {
   "private": true,
   "scripts": {
-    "build": "tsc",
-    "test": "uvu -r ts-node/register tests"
+    "test": "uvu -r tsx tests"
   },
   "devDependencies": {
-    "ts-node": "8.10.2",
-    "typescript": "3.9.6",
-    "uvu": "^0.5.0"
-  }
+    "uvu": "file:../..",
+    "tsx": "^4.23.16"
+  },
+  "type": "module"
 }

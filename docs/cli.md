@@ -1,118 +1,91 @@
 # CLI
 
-> The `uvu` CLI is available whenever you install the `uvu` package.
+```text
+  Usage
+    $ uvu [dir] [pattern] [options]
 
-The _role_ of the `uvu` CLI is to collect and execute your tests suites. In order to do that, you must tell it how/where to find your tests. Otherwise, it has a default set of file patterns to search for – but that probably won't align with your project's structure.
-
-> **Note:** Using the `uvu` CLI is actually _optional_! See [Isolation](#isolation) for more info.
-
-Let's take a look at the CLI's help text:
-
-```sh
-$ uvu --help
-#
-#   Usage
-#     $ uvu [dir] [pattern] [options]
-#
-#   Options
-#     -b, --bail       Exit on first failure
-#     -i, --ignore     Any file patterns to ignore
-#     -r, --require    Additional module(s) to preload
-#     -C, --cwd        The current directory to resolve from  (default .)
-#     -c, --color      Print colorized output  (default true)
-#     -v, --version    Displays current version
-#     -h, --help       Displays this message
-#
+  Options
+    -b, --bail       Stop on the first failure
+    -i, --ignore     Skip matching paths (repeatable)
+    -r, --require    Preload a module (repeatable)
+    -C, --cwd        Resolve paths from this directory (default .)
+    -c, --color      Enable colors
+        --no-color   Disable colors
+        --no-only    Run tests even when .only is present
+        --no-skip    Run skipped tests with a callback
+    -q, --quiet      Print only failures and totals
+    -v, --version    Print the current version
+    -h, --help       Show this message
 ```
-
-As you can see, there are few arguments and option flags! <br>They're categorized by responsibility:
-
-* where/how to locate test files (`dir`, `pattern`, `--ignore`, and `--cwd`)
-* environment preparation (`--require` and `--color`)
-* whether or not to exit on suite failures (`--bail`)
 
 ## Matching
 
-***Aside: Glob Patterns***
-
-Unlike other test runners, `uvu` intentionally _does not_ rely on glob patterns. <br>Parsing and matching globs both require a non-trivial amount of work. (Even the smallest glob-parsers are as large – or larger – than the entire `uvu` source!) This price has to be paid upfront – at startup – and then becomes completely irrelevant. And then on the consumer side, glob patterns fall into one of two categories:
-
-* extremely simple patterns (eg, `test/**`, `tests/**/*.test.(ts|js)`, etc)
-* extremely complicated patterns that require squinting and fine-tuning
-
-Simple patterns don't _require_ a glob pattern 99% of the time. <br>
-Complicated glob patterns can (often) be better expressed or understood as separate segments.
-
-And then there's the reoccurring issue of some shells and/or operating systems (eg, Windows) that will pre-evaluate a glob pattern, ruining a CLI's expected input... And how different systems require quotation marks, and/or certain characters to be escaped... There are issues with this approach. It certainly _can_ work, but `uvu` sidesteps this can of worms in favor of a different, but simpler approach.
-
-***Logic***
-
-The CLI will _always_ resolve lookups from the `--cwd` location, which is the `process.cwd()` when unspecified.
-
-By default (aka, when no arguments are given), `uvu` looks for files matching this behemoth of a pattern:
-
-```js
-/((\/|^)(tests?|__tests?__)\/.*|\.(tests?|spec)|^\/?tests?)\.([mc]js|[jt]sx?)$/i;
-```
-
-This will:
-
-* search within `test`, `tests` or `__test__` or `__tests__` directories if they exist; otherwise any directory
-* search for files matching `*.test.{ext}` or `*.tests.{ext}` or `*.spec.{ext}`
-* search for files with these extensions: `mjs`, `cjs`, `js`, `jsx`, `tsx`, or `ts`
-
-Of course, you can help `uvu` out and narrow down its search party by providing a `dir` argument. Instead of searching from your project's root, `dir` tells `uvu` where to _start_ its traversal from. And by specifying a `dir`, the default `pattern` changes such that any file with a `mjs`, `cjs`, `js`, `jsx`, `tsx`, or `ts` extension will match.
-
-Finally, you may specify your own `pattern` too &mdash; assuming `dir` has been set. <br>The `pattern` value is passed through `new RegExp(<pattern>, 'i')`. If you are nostalgic for complex glob patterns, this is your chance to relive its glory days – with substitutions, of course.
-
-For example, if we assume a [monorepo environment](/examples/monorepo/package.json), your `uvu` usage may look like this:
+`uvu` takes a directory & a regular expression, not a glob. Most of the time you only need the directory:
 
 ```sh
-$ uvu packages tests -i fixtures
+uvu                           # find tests from here
+uvu tests                     # all supported files under tests/
+uvu tests '^math\.mjs$'       # tests/math.mjs
+uvu packages '/tests/' -i fixtures -i setup
+uvu -C app tests '^api/'      # app/tests/api/...
 ```
 
-This will traverse the `packages` directory, looking at files and subdirectories that match `/tests/i`, but ignore anything that matches the `/fixtures/i` pattern.
+- With no arguments, `uvu` looks inside `test`, `tests`, `__test__` & `__tests__` folders. It also picks up `*.test.*`, `*.tests.*` & `*.spec.*` files, plus `test.*` & `tests.*` in the root.
+- Give it a `dir` and the filename no longer matters. The default extensions are `js`, `mjs`, `cjs`, `jsx`, `ts`, `mts`, `cts` & `tsx`. Both defaults skip TypeScript declaration files (`.d.ts`, `.d.mts` & `.d.cts`). The runtime still needs to [understand the file](./esm.md#typescript).
+- Give it a `pattern` too and **you** pick the files, extensions included. `uvu` runs `new RegExp(pattern, "i")` against each path relative to `dir`, with `/` separators. The same goes for `--ignore`.
 
+The search skips `.git` & `node_modules` directories. It doesn’t follow symlinks. `--ignore` applies before uvu opens a directory.
 
-***Ignoring***
+`--cwd` sets the base for the search and preloads. It doesn’t change your process’s working directory. File names in the report are relative to your terminal, so you can click them even with `--cwd`.
 
-Files inside _any_ `node_modules` directory are _always_ ignored.
+## Preloads
 
-You can use the `-i/--ignore` flags to provide additional patterns to ignore. Much like `[pattern]`, these values are cast to a `RegExp`, allowing you to be as vague or specific as you need to be.
-
-The `-i/--ignore` flags can be passed multiple times:
+Use `-r` or `--require` for a package, built-in module or file. Preloads run in order, before the tests. Relative paths start at `--cwd`, not at the test directory or uvu’s install location.
 
 ```sh
-# Traverse "packages" diectory
-# ~> ignore items matching /foobar/i
-# ~> ignore items matching /fixtures/i
-# ~> ignore items matching /\d+.js$/i
-$ uvu packages -i foobar -i fixtures -i \\d+.js$
+uvu -r ./setup.mjs -r ./db.cjs tests
 ```
 
+## Running tests
+
+`uvu` runs the files in sorted order, in one process. Each suite needs a [`.run()` call](./api.uvu.md#suiterun). Tests and hooks can be async.
+
+- `--bail` stops after the first failure. Cleanup still runs.
+- `--no-only` ignores `.only` markers. `--no-skip` runs skipped tests that have a callback. Use both in CI to run all the tests you’ve registered.
+- `--quiet` hides passing progress, not your own `console.log()` calls. `--no-color` turns off color in uvu’s output, including diffs.
+
+The `uvu` executable uses Node. To run the CLI itself on Bun or Deno, use the same entry point:
+
+```sh
+bun node_modules/uvu/dist/bin.js tests
+deno run --allow-read node_modules/uvu/dist/bin.js tests
+```
+
+Deno needs read access for directory discovery. Your tests may need other permissions.
 
 ## Isolation
 
-When running `uvu`, it looks for all test files and will enqueue all suites for execution. You can always disable individual suites (by commenting out its `.run()` call), but sometimes you just want to execute a single file.
-
-To do this, you can simply call `node` with the path to your file! 🎉<br>This works _because_ `uvu` test files are self-contained – its `import`/`require` statements aren't tucked away, nor are the suites' `run()` invocation.
+Want just one file? Skip the CLI. These run the same tests:
 
 ```sh
-# Before (runs everything in packages/**/**test**)
-$ uvu packages test
-
-# After (specific file)
-$ node packages/utils/test/random.js
+node tests/math.mjs
+bun tests/math.mjs
+deno tests/math.mjs
 ```
 
-Since `uvu` and `node` share the `--require` hook, you can bring your `uvu -r` arguments to `node` too~!
+Add `--inspect-brk` to debug a file in Node. The Node CLI enables source maps for the tests it loads. For direct execution, use `node --enable-source-maps tests/math.mjs`.
 
-```sh
-# Before
-$ uvu -r esm tests
-$ uvu -r ts-node/register tests
+## Programmatic usage
 
-# After
-$ node -r esm tests/math.js
-$ node -r ts-node/register tests/math.ts
+`parse()` returns the absolute directory, a sorted list of `{ name, file }` pairs, and `requires`, a boolean that tells you whether it loaded preloads. `name` is relative to the search directory. `file` is absolute. Pass the files to `run()` in the order you want:
+
+```js
+import { parse } from "uvu/parse";
+import { run } from "uvu/run";
+
+let { suites } = await parse("tests", /\.mjs$/, { ignore: /fixtures/ });
+let result = await run(suites, { bail: true });
+console.log(JSON.stringify(result));
 ```
+
+`run()` accepts `bail`, `quiet`, `only` & `skip`. The last two default to `true`, so set them to `false` for the behavior of `--no-only` & `--no-skip`. You get the same [result](./api.uvu.md#results) as `exec()`. Normal module caching applies: use a new process to rerun the same files.

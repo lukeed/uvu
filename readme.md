@@ -9,128 +9,98 @@
   <a href="https://github.com/lukeed/uvu/actions">
     <img src="https://github.com/lukeed/uvu/workflows/CI/badge.svg" alt="CI" />
   </a>
+  <a href="https://licenses.dev/npm/uvu">
+    <img src="https://licenses.dev/b/npm/uvu" alt="licenses" />
+  </a>
   <a href="https://npmjs.org/package/uvu">
     <img src="https://badgen.now.sh/npm/dm/uvu" alt="downloads" />
-  </a>
-  <a href="https://packagephobia.now.sh/result?p=uvu">
-    <img src="https://packagephobia.now.sh/badge?p=uvu" alt="install size" />
   </a>
 </div>
 
 <div align="center">
-  <b>uvu</b> is an extremely fast and lightweight test runner for Node.js and the browser<br>
+  <b>uvu</b> is a fast, lightweight test runner for Node.js, Bun, Deno & the browser<br>
   <b>U</b>ltimate <b>V</b>elocity, <b>U</b>nleashed<br><br>
   <img width="380" alt="example with suites" src="shots/suites.gif"/>
 </div>
 
-
-## Features
-
-* Super [lightweight](https://npm.anvaka.com/#/view/2d/uvu)
-* Extremely [performant](#benchmarks)
-* Individually executable test files
-* Supports `async`/`await` tests
-* Supports native ES Modules
-* Browser-Compatible
-* Familiar API
-
+Run a test file on its own. Or let `uvu` find them all. Same file, same tests. 🎉
 
 ## Install
 
-```
-$ npm install --save-dev uvu
+```sh
+bun add -d uvu
 ```
 
+This branch is for **1.0**. It’s ESM only. You can still `require("uvu")` on Node 20.17+ (20.x) or 22.1+, but some versions need a [flag](./docs/esm.md). If you’re trying this branch before it’s published, [build it locally](./examples/readme.md).
 
 ## Usage
 
-> Check out [`/examples`](/examples) for a list of working demos!
-
 ```js
-// tests/demo.js
-import { test } from 'uvu';
-import * as assert from 'uvu/assert';
+// tests/demo.mjs
+import { test } from "uvu";
+import * as assert from "uvu/assert";
 
-test('Math.sqrt()', () => {
+test("Math.sqrt()", () => {
   assert.is(Math.sqrt(4), 2);
   assert.is(Math.sqrt(144), 12);
   assert.is(Math.sqrt(2), Math.SQRT2);
 });
 
-test('JSON', () => {
-  const input = {
-    foo: 'hello',
-    bar: 'world'
-  };
-
-  const output = JSON.stringify(input);
-
+test("JSON", () => {
+  let input = { foo: "hello", bar: "world" };
+  let output = JSON.stringify(input);
   assert.snapshot(output, `{"foo":"hello","bar":"world"}`);
-  assert.equal(JSON.parse(output), input, 'matches original');
+  assert.equal(JSON.parse(output), input, "matches original");
 });
 
 test.run();
 ```
 
-Then execute this test file:
+Now pick one:
 
 ```sh
-# via `uvu` cli, for all `/tests/**` files
-$ uvu -r esm tests
-
-# via `node` directly, for file isolation
-$ node -r esm tests/demo.js
+uvu tests                 # everything in tests/
+uvu tests '^demo\.mjs$'   # just this file
+node tests/demo.mjs
+bun tests/demo.mjs
+deno tests/demo.mjs
 ```
 
-> **Note:** The `-r esm` is for legacy Node.js versions. [Learn More](/docs/esm.md)
-
-> [View the `uvu` CLI documentation](/docs/cli.md)
-
-
-## Assertions
-
-The [`uvu/assert`](/docs/api.assert.md) module is _completely_ optional.
-
-In fact, you may use any assertion library, including Node's native [`assert`](https://nodejs.org/api/assert.html) module! This works because `uvu` relies on thrown Errors to detect failures. Implicitly, this also means that any uncaught exceptions and/or unhandled `Promise` rejections will result in a failure, which is what you want!
-
+The [CLI](./docs/cli.md) is optional. So is [`uvu/assert`](./docs/api.assert.md)! Use Node’s `node:assert/strict` or bring your favorite assertion library. If your test throws or returns a promise that rejects, it fails.
 
 ## API
 
-### Module: `uvu`
+- [`uvu`](./docs/api.uvu.md) — `test`, `suite`, hooks, context & results
+- [`uvu/assert`](./docs/api.assert.md) — assertions, snapshots & fixtures
+- [`uvu/diff`](./docs/api.assert.md#diffs) — compare values with [@lukeed/diff](https://diff.lukeed.com/)
+- [`uvu/parse` & `uvu/run`](./docs/cli.md#programmatic-usage) — find & run test files from your own script
 
-> [View `uvu` API documentation](/docs/api.uvu.md)
+Written in TypeScript. All five entry points ship with type declarations.
 
-The main entry from which you will import the `test` or `suite` methods.
+See the [examples](./examples/readme.md) for TypeScript, CommonJS, browser tests, monorepos, [coverage](./docs/coverage.md) & [watch mode](./docs/watch.md).
 
-### Module: `uvu/assert`
+[Coming from Jest?](./docs/migration.md)
 
-> [View `uvu/assert` API documentation](/docs/api.assert.md)
+## Development
 
-A collection of assertion methods to use within your tests. Please note that:
+Run `mise install` and `bun install --frozen-lockfile` from the repo root. `bun check` checks types. `bun run test` includes a clean install of the tarball, so you’ll also test the files you’d ship. Run [`tidy up`](https://tidy.lukeed.com/) to format files or `tidy check` to check them.
 
-* these are browser compatible
-* these are _completely_ optional
-
+To preview a release with [bump](https://bump.lukeed.com/), use `bun run release major --dryrun`. The dry run doesn’t change files or create a tag.
 
 ## Benchmarks
 
-> via the [`/bench`](/bench) directory with Node v10.21.0
+To run the [benchmarks](./bench/) against this checkout:
 
-Below you'll find each test runner with two timing values:
-
-* the `took ___` value is the total process execution time – from startup to termination
-* the parenthesis value (`(___)`) is the self-reported execution time, if known
-
-Each test runner's `stdout` is printed to the console to verify all assertions pass.<br>Said output is excluded below for brevity.
-
-```
-~> "ava"   took   594ms  (  ???  )
-~> "jest"  took   962ms  (356  ms)
-~> "mocha" took   209ms  (  4  ms)
-~> "tape"  took   122ms  (  ???  )
-~> "uvu"   took    72ms  (  1.3ms)
+```sh
+mise install
+bun install --frozen-lockfile
+bun run build
+cd bench
+bun install
+bun run bench
 ```
 
+Each runner prints its own results. The `took` line measures the whole Node process, from startup to exit. The suites are tiny. Compare the process time with the time each runner reports for the tests themselves.
 
 ## License
 

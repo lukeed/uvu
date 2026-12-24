@@ -1,0 +1,34 @@
+{
+  "lockfileVersion": 2,
+  "configVersion": 1,
+  "workspaces": {
+    "": {
+      "name": "uvu",
+      "dependencies": {
+        "@lukeed/diff": "^1.1.0",
+        "dequal": "^2.0.3",
+      },
+      "devDependencies": {
+        "@types/bun": "1.5.0",
+        "bump": "^1.2.0",
+      },
+    },
+  },
+  "packages": {
+    "@lukeed/diff": ["@lukeed/diff@1.1.0", "", {}, "sha512-Bf/fZPsfZ7idK1W5DBbpz5xiPSO0bxXPiCJxVx/JKyD/ioYgYjnC46wwSSNoSFsrEF6jDVirUJiGQJ0QO+yJ0g=="],
+
+    "@lukeed/jsonc": ["@lukeed/jsonc@1.0.0", "", {}, "sha512-/tBsclfRGORJ4JNQcJOl219KZyA4e9YMcCz54Tgi5lRoKQtFa23dLONTDm/FPMnwSoLbdhMJskmboow4F997XQ=="],
+
+    "@types/bun": ["@types/bun@1.5.0", "", { "dependencies": { "bun-types": "1.5.0" } }, "sha512-0M9ZFP/obsQnRCvch2JAtu4i4NOCs3Joij6C/vIeAnAql2Af90NZbgrFIOY/5KCZPQ0ModYyEfF6iCD95zsawQ=="],
+
+    "@types/node": ["@types/node@26.6.12", "", { "dependencies": { "undici-types": "~8.9.0" } }, "sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg=="],
+
+    "bump": ["bump@1.2.0", "", { "dependencies": { "@lukeed/jsonc": "^1.0.0" }, "bin": { "bump": "bin.js" } }, "sha512-zpoCzacnfBmij7bZVqbhMLrt4L5BvRqbYHu6ovvvhYiaowrQs+Hkzg8sa1vI+WB0wT2a9AWVY51h+DI8Sg/iqw=="],
+
+    "bun-types": ["bun-types@1.5.0", "", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-HRxf3tNMrtEtkN0nxmBQYyMGxXufB67mFDxuDqxjvBsPsl7w1sdegPZbB7m8I57YhK+wMCNQt3yaKI4NFATr6w=="],
+
+    "dequal": ["dequal@2.0.3", "", {}, "sha512-0je+qPKHEMohvfRTCEo3CrPG6cAzAYgmzKyxRiYSSDkS6eGJdyVJm7WaYA5ECaAD9wLB2T4EEeymA5aFVcYXCA=="],
+
+    "undici-types": ["undici-types@8.9.0", "", {}, "sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg=="],
+  }
+}

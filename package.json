@@ -2,57 +2,51 @@
   "name": "uvu",
   "version": "0.6.0-next.1",
   "repository": "lukeed/uvu",
-  "description": "uvu is an extremely fast and lightweight test runner for Node.js and the browser",
-  "module": "dist/index.mjs",
-  "main": "dist/index.js",
-  "types": "index.d.ts",
+  "description": "A fast, lightweight test runner for Node.js, Bun, Deno and the browser",
   "license": "MIT",
+  "type": "module",
+  "types": "./dist/index.d.ts",
   "bin": {
-    "uvu": "bin.js"
+    "uvu": "./dist/bin.js"
   },
   "exports": {
     ".": {
-      "require": "./dist/index.js",
-      "import": "./dist/index.mjs"
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
     },
     "./assert": {
-      "require": "./assert/index.js",
-      "import": "./assert/index.mjs"
+      "types": "./dist/assert.d.ts",
+      "default": "./dist/assert.js"
     },
     "./diff": {
-      "require": "./diff/index.js",
-      "import": "./diff/index.mjs"
+      "types": "./dist/diff.d.ts",
+      "default": "./dist/diff.js"
     },
     "./parse": {
-      "require": "./parse/index.js",
-      "import": "./parse/index.mjs"
+      "types": "./dist/parse.d.ts",
+      "default": "./dist/parse.js"
     },
     "./run": {
-      "require": "./run/index.js",
-      "import": "./run/index.mjs"
-    }
+      "types": "./dist/run.d.ts",
+      "default": "./dist/run.js"
+    },
+    "./package.json": "./package.json"
   },
   "files": [
-    "*.js",
-    "*.d.ts",
-    "assert",
-    "parse",
-    "diff",
-    "dist",
-    "run"
+    "dist/*.js",
+    "dist/*.d.ts",
+    "license",
+    "readme.md"
   ],
-  "modes": {
-    "diff": "src/diff.js",
-    "parse": "src/parse.js",
-    "assert": "src/assert.js",
-    "default": "src/index.js"
-  },
   "scripts": {
-    "build": "bundt",
-    "test": "node test"
+    "build": "bun scripts/build.ts",
+    "prepack": "bun run build",
+    "release": "bump",
+    "test": "bun test src scripts",
+    "typecheck": "bun check"
   },
   "engines": {
-    "node": ">=8"
+    "node": "^20.17.0 || >=22.1.0"
   },
   "keywords": [
     "assert",
@@ -62,20 +56,11 @@
     "test"
   ],
   "dependencies": {
-    "dequal": "^2.0.0",
-    "diff": "^5.0.0",
-    "kleur": "^4.0.3",
-    "sade": "^1.7.3",
-    "totalist": "^2.0.0"
+    "@lukeed/diff": "^1.1.0",
+    "dequal": "^2.0.3"
   },
   "devDependencies": {
-    "bundt": "1.1.1",
-    "esm": "3.2.25",
-    "module-alias": "2.2.2"
-  },
-  "_moduleAliases": {
-    "uvu": "src/index.js",
-    "uvu/diff": "src/diff.js",
-    "uvu/assert": "src/assert.js"
+    "@types/bun": "1.5.0",
+    "bump": "^1.2.0"
   }
 }

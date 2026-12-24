@@ -4,6 +4,6 @@
     "test": "uvu packages tests"
   },
   "devDependencies": {
-    "uvu": "^0.0.18"
+    "uvu": "file:../.."
   }
 }

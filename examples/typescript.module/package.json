@@ -1,0 +1,12 @@
+{
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "uvu tests",
+    "test:bun": "bun node_modules/uvu/dist/bin.js tests",
+    "test:deno": "deno run --allow-read node_modules/uvu/dist/bin.js tests"
+  },
+  "devDependencies": {
+    "uvu": "file:../.."
+  }
+}

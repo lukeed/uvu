@@ -1,26 +1,9 @@
 {
-  "ts-node": {
-    "transpileOnly": true,
-    "compilerOptions": {
-      "module": "commonjs"
-    },
-    "include": [
-      "tests/**/*"
-    ]
-  },
   "compilerOptions": {
-    "outDir": "build",
-    "target": "esnext",
-    "module": "esnext",
-    "noImplicitAny": true,
-    "moduleResolution": "node",
-    "forceConsistentCasingInFileNames": true
+    "strict": true,
+    "module": "Preserve",
+    "target": "ESNext",
+    "noEmit": true
   },
-  "include": [
-    "@types/**/*",
-    "src/**/*"
-  ],
-  "exclude": [
-    "node_modules"
-  ]
+  "include": ["src", "tests"]
 }
