@@ -1,127 +1,80 @@
 # `uvu`
 
-This is the main module. All `uvu` tests require that either [`suite`](#uvusuitename-string-context-t) or [`test`](#uvutestname-string-callback-function) (or both) be imported.
+Import `test` for a single group of tests. Use `suite` to give a group a name, its own hooks or some shared state. In fact, `test` _is_ an unnamed suite!
 
-You may declare multiple [`Suites`](#suites) in the same file. This helps with organization as it group test output in a more readable fashion and allows related items to remain neighbors.
+```js
+import { test } from "uvu";
+import * as assert from "uvu/assert";
 
-You should choose `uvu.suite` if/when you'd like to leverage the additional organization. <br>You should choose `uvu.test` if you don't care about organization and/or are only planning on testing a single entity.
+test("the answer", () => {
+  assert.is(6 * 7, 42);
+});
 
-There is no penalty for choosing `uvu.suite` vs `uvu.test`. In fact, `uvu.test` _is_ an unnamed [Suite](#suites)!
+test.run();
+```
 
-No matter which you choose, the Suite's [`run`](#suiterun) must be called in order for it to be added to `uvu`'s queue.
-
-> **Note:** Because of this API decision, `uvu` test files can be executed with `node` directly!
+You can run that file with `node`, `bun`, `deno` or the [uvu CLI](./cli.md). Remember to call `.run()` in all four cases.
 
 ## API
 
-### uvu.suite<T>(name: string, context?: T)
-Returns: [`Suite`](#suites)
+### `suite(name?, context?)`
 
-Creates a new `Suite` instance.
+Create a new suite. `name` is the label in your test output. `context` is an object that all the suite’s hooks & tests share. It defaults to a new `{}`. See [context](#context) below.
 
-Of course, you may have multiple `Suite`s in the same file.<br>However, you must remember to call `run()` on each suite!
+### `test(name, callback)`
 
-#### name
-Type: `String`
-
-The name of your suite. <br>This groups all console output together and will prefix the name of any failing test.
-
-#### context
-Type: `any`<br>
-Default: `{}`
-
-The suite's initial [context](#context-1) value, if any. <br>This will be passed to every [hook](#hooks) and to every test block within the suite.
-
-> **Note:** Before v0.4.0, `uvu` attempted to provide read-only access within test handlers. Ever since, `context` is writable/mutable anywhere it's accessed.
-
-### uvu.test(name: string, callback: function)
-Returns: `void`
-
-If you don't want to separate your tests into groups (aka, "suites") – or if you don't plan on testing more than one thing in a file – then you may want to import `test` for simplicity sake (naming is hard).
-
-> **Important:** The `test` export is just an unnamed [`Suite`](#suites) instance!
-
-#### name
-Type: `String`
-
-The name of your test. <br>Choose a descriptive name as it identifies failing tests.
-
-#### callback
-Type: `Function<any>` or `Promise<any>`
-
-The callback that contains your test code. <br>Your callback may be asynchronous and may `return` any value, although returned values are discarded completely and have no effect.
-
+Register a test. Give it a name you’ll recognize if it fails. `callback` receives the suite’s context. It can return a promise. A throw or a rejection fails the test, even if the value is `null` or `undefined`.
 
 ## Suites
 
-All `uvu` test suites share the same API and can be used in the same way.
+Each suite has the same API as `test`:
 
-In fact, `uvu.test` is actually the result of unnamed `uvu.suite` call! <br>The only difference between them is how their results are grouped and displayed in your terminal window.
+### `suite(name, callback)`
 
-***API***
+Call the suite itself to register a test.
 
-### suite(name, callback)
-Every suite instance is callable. <br>This is the standard usage.
+### `suite.only(name, callback)`
 
-### suite.only(name, callback)
-For this `suite`, only run this test. <br>This is a shortcut for isolating one (or more) test blocks.
+Run just this test. You can use `.only` more than once. It only affects tests in this suite.
 
-> **Note:** You can invoke `only` on multiple tests!
+### `suite.skip(name?, callback?)`
 
-### suite.skip(name, callback)
-Skip this test block entirely.
+Skip this test. Neither its callback nor its per-test hooks will run. The CLI can [override `.only` & `.skip`](./cli.md#running-tests).
 
-### suite.before(callback)
-Invoke the provided `callback` before this suite begins. <br>This is ideal for creating fixtures or setting up an environment. <br>Please see [Hooks](#hooks) for more information.
+### `suite.run()`
 
-### suite.after(callback)
-Invoke the provided `callback` after this suite finishes. <br>This is ideal for fixture or environment cleanup. <br>Please see [Hooks](#hooks) for more information.
+Queue the suite. You **must** call this for each suite you want to run. It returns a `Promise<boolean>` that’s `true` if the suite passed. You don’t have to wait for it.
 
-### suite.before.each(callback)
-Invoke the provided `callback` before each test of this suite begins. <br>Please see [Hooks](#hooks) for more information.
-
-### suite.after.each(callback)
-Invoke the provided `callback` after each test of this suite finishes. <br>Please see [Hooks](#hooks) for more information.
-
-### suite.run()
-Start/Add the suite to the `uvu` test queue.
-
-> **Important:** You **must** call this method in order for your suite to be run!
-
-***Example***
-
-> Check out [`/examples`](/examples) for a list of working demos!
+After you call `.run()`, you can reuse the suite. It keeps its context, but starts a new list of tests & hooks.
 
 ```js
-import { suite } from 'uvu';
-import * as assert from 'uvu/assert';
-import * as dates from '../src/dates';
+import { suite } from "uvu";
+import * as assert from "uvu/assert";
 
-const Now = suite('Date.now()');
+const Now = suite("Date.now()");
+const original = Date.now;
 
-let _Date;
 Now.before(() => {
   let count = 0;
-  _Date = global.Date;
-  global.Date = { now: () => 100 + count++ };
+  Date.now = () => 100 + count++;
 });
 
 Now.after(() => {
-  global.Date = _Date;
+  Date.now = original;
 });
 
 // this is not run (skip)
-Now.skip('should be a function', () => {
-  assert.type(Date.now, 'function');
+Now.skip("should be a function", () => {
+  assert.type(Date.now, "function");
 });
 
 // this is not run (only)
-Now('should return a number', () => {
-  assert.type(Date.now(), 'number');
+Now("should return a number", () => {
+  assert.type(Date.now(), "number");
 });
 
 // this is run (only)
-Now.only('should progress with time', () => {
+Now.only("should progress with time", () => {
   assert.is(Date.now(), 100);
   assert.is(Date.now(), 101);
   assert.is(Date.now(), 102);
@@ -130,54 +83,29 @@ Now.only('should progress with time', () => {
 Now.run();
 ```
 
-
 ## Hooks
 
-Your suite can implement "hooks" that run before and/or after the entire suite, as well as before and/or after the suite's individual tests.
+All four hooks accept an async or sync callback. Hooks of the same kind run in the order you registered them.
 
-It may be useful to use `suite.before` and `suite.after` to set up and teardown suite-level assumptions like:
+| Hook | When it runs |
+| --- | --- |
+| `suite.before(fn)` | Once before the suite |
+| `suite.before.each(fn)` | Before each selected test |
+| `suite.after.each(fn)` | After each selected test, even if setup or the test failed |
+| `suite.after(fn)` | Once at the end, even if `before` failed |
 
-* environment variables
-* database clients and/or seed data
-* generating fixtures
-* mocks, spies, etc
-
-It may be appropriate to use `suite.before.each` and `suite.after.each` to reset parts of suite's context, or for passing values between tests. This may include &mdash; but of course, is not limited to &mdash; rolling back database transactions, restoring a mocked function, etc.
-
-> **Important:** Any `after` and `after.each` hooks will _always_ be invoked – including after failed assertions.
-
-Additionally, as of `uvu@0.3.0`, hooks receive the suite's `context` value. They are permitted to modify the `context` value directly, allowing you to organize and abstract hooks into reusable setup/teardown blocks. Please read [Context](#context-1) for examples and more information.
-
-***Example: Lifecycle***
-
-The following implements all available hooks so that their call patterns can be recorded:
+If `before` fails, uvu skips this suite’s tests. If `before.each` fails, it skips that test’s body. All cleanup hooks still run once for the setup they belong to. If both a test & its cleanup fail, you’ll see both errors.
 
 ```js
-test.before(() => {
-  console.log('SETUP');
-});
+import { test } from "uvu";
 
-test.after(() => {
-  console.log('CLEANUP');
-});
+test.before(() => console.log("SETUP"));
+test.after(() => console.log("CLEANUP"));
+test.before.each(() => console.log(">> BEFORE"));
+test.after.each(() => console.log(">> AFTER"));
 
-test.before.each(() => {
-  console.log('>> BEFORE');
-});
-
-test.after.each(() => {
-  console.log('>> AFTER');
-});
-
-// ---
-
-test('foo', () => {
-  console.log('>>>> TEST: FOO');
-});
-
-test('bar', () => {
-  console.log('>>>> TEST: BAR');
-});
+test("foo", () => console.log(">>>> TEST: FOO"));
+test("bar", () => console.log(">>>> TEST: BAR"));
 
 test.run();
 
@@ -191,175 +119,64 @@ test.run();
 // CLEANUP
 ```
 
-
 ## Context
 
-When using [suite hooks](#hooks) to establish and reset environments, there's often some side-effect that you wish to make accessible to your tests. For example, this may be a HTTP client, a database table record, a JSDOM instance, etc.
+Have a client, fixture or DOM you want to share? Pass it to `suite()` once. Each callback gets the same object, so changes are visible to the next test. Use `before.each` or `after.each` to reset it.
 
-Typically, these side-effects would have to be saved into top-level variables that so that all parties involved can access them. The following is an example of this pattern:
+The `__suite__` and `__test__` keys hold the suite & test names. `__test__` is an empty string in `before` and `after`.
 
-```js
-const User = suite('User');
-
-let client, user;
-
-User.before(async () => {
-  client = await DB.connect();
-});
-
-User.before.each(async () => {
-  user = await client.insert('insert into users ... returning *');
-});
-
-User.after.each(async () => {
-  await client.destroy(`delete from users where id = ${user.id}`);
-  user = undefined;
-});
-
-User.after(async () => {
-  client = await client.end();
-});
-
-User('should not have Teams initially', async () => {
-  const teams = await client.select(`
-    select id from users_teams
-    where user_id = ${user.id};
-  `);
-
-  assert.is(teams.length, 0);
-});
-
-// ...
-
-User.run();
-```
-
-While this certainly works, it can quickly become unruly once multiple suites exist within the same file. Additionally, it **requires** that all our suite hooks (`User.before`, `User.before.each`, etc) are defined within this file so that they may have access to the `user` and `client` variables that they're modifying.
-
-Instead, we can improve this by writing into the suite's "context" directly!
-
-> **Note:** If it helps your mental model, "context" can be interchanged with "state" – except that it's intended to umbrella the tests with a certain environment.
-
-```js
-const User = suite('User');
-
-User.before(async context => {
-  context.client = await DB.connect();
-});
-
-User.before.each(async context => {
-  context.user = await context.client.insert('insert into users ... returning *');
-});
-
-User.after.each(async context => {
-  await context.client.destroy(`delete from users where id = ${context.user.id}`);
-  context.user = undefined;
-});
-
-User.after(async context => {
-  context.client = await context.client.end();
-});
-
-// <insert tests>
-
-User.run();
-```
-
-A "context" is unique to each suite and can be defined through [`suite()`](#uvusuitename-string) initialization and/or modified by the suite's hooks. Because of this, hooks can be abstracted into separate files and then attached safely to different suites:
-
-```js
-import * as $ from './helpers';
-
-const User = suite('User');
-
-// Reuse generic/shared helpers
-// ---
-
-User.before($.DB.connect);
-User.after($.DB.destroy);
-
-// Keep User-specific helpers in this file
-// ---
-
-User.before.each(async context => {
-  context.user = await context.client.insert('insert into users ... returning *');
-});
-
-User.after.each(async context => {
-  await context.client.destroy(`delete from users where id = ${context.user.id}`);
-  context.user = undefined;
-});
-
-// <insert tests>
-
-User.run()
-```
-
-Individual tests will also receive the `context` value. This is how tests can access the HTTP client or database fixture you've set up, for example.
-
-Here's an example `User` test, now acessing its `user` and `client` values from context instead of globally-scoped variables:
-
-```js
-User('should not have Teams initially', async context => {
-  const { client, user } = context;
-
-  const teams = await client.select(`
-    select id from users_teams
-    where user_id = ${user.id};
-  `);
-
-  assert.is(teams.length, 0);
-});
-```
-
-***TypeScript***
-
-Finally, TypeScript users can easily define their suites' contexts on a suite-by-suite basis.
-
-Let's revisit our initial example, now using context and TypeScript interfaces:
+TypeScript infers your context from the initial value. Or give `suite` a type:
 
 ```ts
-interface Context {
-  client?: DB.Client;
-  user?: IUser;
-}
+import { suite } from "uvu";
+import * as assert from "uvu/assert";
 
-const User = suite<Context>('User', {
-  client: undefined,
-  user: undefined,
-});
+import type { Callback } from "uvu";
 
-// Our `context` is type-checked
-// ---
+type Context = { users: string[] };
 
-User.before(async context => {
-  context.client = await DB.connect();
-});
+// Reuse generic/shared helpers
+const reset: Callback<Context> = (context) => {
+  context.users.length = 0;
+};
 
-User.after(async context => {
-  context.client = await context.client.end();
-});
+const User = suite<Context>("User", { users: [] });
+User.after.each(reset);
 
-User.before.each(async context => {
-  context.user = await context.client.insert('insert into users ... returning *');
-});
-
-User.after.each(async context => {
-  await context.client.destroy(`delete from users where id = ${context.user.id}`);
-  context.user = undefined;
+// Keep User-specific helpers in this file
+User.before.each((context) => {
+  context.users.push("Luke");
 });
 
 // Our `context` is *still* type-checked 🎉
-User('should not have Teams initially', async context => {
-  const { client, user } = context;
-
-  const teams = await client.select(`
-    select id from users_teams
-    where user_id = ${user.id};
-  `);
-
-  assert.is(teams.length, 0);
+User("starts with one user", ({ users, __suite__ }) => {
+  assert.is(__suite__, "User");
+  assert.equal(users, ["Luke"]);
 });
 
 User.run();
 ```
+
+## Results
+
+For a test file, `.run()` is enough. If you’re writing your own runner, `exec()` waits for the queued suites and returns a report. Pass `true` to stop on the first failure.
+
+```js
+import { test, exec } from "uvu";
+import * as assert from "uvu/assert";
+
+test("sum", () => assert.is(1 + 2, 3));
+test.run();
+
+let result = await exec();
+console.log(JSON.stringify(result));
+```
+
+- `total` counts tests uvu ran. `passed` counts the ones that passed, including their per-test hooks.
+- `skipped` counts tests skipped in the suites that started. They’re not in `total`.
+- `failures` lists `{ file, suite, name, message }` for each failure. `file` is absent when you run a file directly. A suite hook can fail even if all the tests passed, so check `failures.length`.
+- `duration` is in milliseconds.
+
+A failure sets a nonzero exit code. So does exiting while uvu is still waiting for a test or hook to finish.
+
+To run a list of files instead, use [`uvu/parse` and `uvu/run`](./cli.md#programmatic-usage).

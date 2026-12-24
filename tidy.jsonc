@@ -1,0 +1,5 @@
+{
+  "$schema": "https://tidy.lukeed.com/2.2.3/schema.json",
+  "tabs": false,
+  "markdown": { "wrap": "never" },
+}
