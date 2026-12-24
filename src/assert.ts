@@ -1,6 +1,5 @@
-import { createCustomEqual } from "fast-equals";
+import { dequal } from "dequal";
 import * as diff from "./diff.js";
-import { keys } from "./keys.js";
 import { message } from "./message.js";
 
 /** Customize an assertion failure, e.g. `ok(ready, "Not ready")`. */
@@ -108,33 +107,13 @@ export namespace is {
   }
 }
 
-const same = createCustomEqual({
-  circular: true,
-  createCustomConfig: () => ({
-    areObjectsEqual(
-      a: Record<PropertyKey, unknown>,
-      b: Record<PropertyKey, unknown>,
-      state,
-    ) {
-      if (Object.getPrototypeOf(a) !== Object.getPrototypeOf(b)) return false;
-      let fields = keys(a);
-      if (fields.length !== keys(b).length) return false;
-      for (let key of fields) {
-        if (!Object.prototype.propertyIsEnumerable.call(b, key)) return false;
-        if (!state.equals(a[key], b[key], key, key, a, b, state)) return false;
-      }
-      return true;
-    },
-  }),
-});
-
 /** Assert deep equality, e.g. `equal(result, { count: 1 })`. */
 export function equal<T, U extends T = T>(
   actual: T,
   expects: U,
   msg?: Message,
 ): asserts actual is U {
-  if (!same(actual, expects))
+  if (!dequal(actual, expects))
     fail("equal", actual, expects, msg, "Expected values to be deeply equal:");
 }
 
@@ -310,7 +289,7 @@ export namespace not {
 
   /** Assert deep inequality, e.g. `not.equal(before, after)`. */
   export function equal(actual: unknown, expects: unknown, msg?: Message) {
-    if (same(actual, expects))
+    if (dequal(actual, expects))
       fail(
         "not.equal",
         actual,

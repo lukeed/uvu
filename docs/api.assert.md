@@ -43,7 +43,7 @@ assert.is.not(true, false);
 
 ### equal(actual: T, expects: T, msg?: Message)
 
-Assert that `actual` is deeply equal to the `expects` value.<br>Uses [fast-equals](https://github.com/planttheidea/fast-equals) with circular references enabled. Object keys include enumerable symbols.
+Assert that `actual` is deeply equal to the `expects` value.<br>See [dequal](https://github.com/lukeed/dequal) for the comparison rules.
 
 ```js
 const input = {
@@ -177,7 +177,7 @@ Assert that `actual` is not truthy. <br>This is an alias for `assert.not`.
 
 ### not.equal(actual: T, expects: T, msg?: Message)
 
-Assert that `actual` does not deeply equal the `expects` value.<br>Uses [fast-equals](https://github.com/planttheidea/fast-equals) with circular references enabled. Object keys include enumerable symbols.
+Assert that `actual` does not deeply equal the `expects` value.<br>See [dequal](https://github.com/lukeed/dequal) for the comparison rules.
 
 ```js
 const input = {

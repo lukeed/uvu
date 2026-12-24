@@ -1,6 +1,5 @@
 import * as diff from "@lukeed/diff";
 import { paint } from "./color.js";
-import { keys } from "./keys.js";
 
 const MAX_PADDING = 32;
 
@@ -18,6 +17,13 @@ function row(op: diff.Op, text: string) {
   if (op === diff.DELETE) return paint("red", "--" + pretty(text)) + "\n";
   if (op === diff.INSERT) return paint("green", "++" + pretty(text)) + "\n";
   return paint("gray", "··" + pretty(text)) + "\n";
+}
+
+/** Object.keys skips symbols, even when they're enumerable. */
+function keys(value: object) {
+  return Reflect.ownKeys(value).filter((key) =>
+    Object.prototype.propertyIsEnumerable.call(value, key),
+  );
 }
 
 function object(value: unknown): value is Record<PropertyKey, unknown> {

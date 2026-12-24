@@ -56,7 +56,7 @@
   ],
   "dependencies": {
     "@lukeed/diff": "^1.1.0",
-    "fast-equals": "^6.4.4",
+    "dequal": "^2.0.3",
     "import-meta-resolve": "^4.2.0"
   },
   "devDependencies": {
