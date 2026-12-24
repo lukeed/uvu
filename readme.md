@@ -83,7 +83,7 @@ See the [examples](./examples/readme.md) for TypeScript, CommonJS, browser tests
 
 ## Development
 
-Run `mise install` and `bun install --frozen-lockfile` from the repo root. `bun check` checks types. `bun run test` includes a clean install of the tarball, so you’ll also test the files you’d ship. Use `bun run format` for [tidy](https://tidy.lukeed.com/).
+Run `mise install` and `bun install --frozen-lockfile` from the repo root. `bun check` checks types. `bun run test` includes a clean install of the tarball, so you’ll also test the files you’d ship. Run [`tidy up`](https://tidy.lukeed.com/) to format files or `tidy check` to check them.
 
 To preview a release with [bump](https://bump.lukeed.com/), use `bun run release major --dryrun`. The dry run doesn’t change files or create a tag.
 

@@ -39,7 +39,6 @@
   ],
   "scripts": {
     "build": "bun scripts/build.ts",
-    "format": "tidy up",
     "prepack": "bun run build",
     "release": "bump",
     "test": "bun test src scripts",
