@@ -28,7 +28,7 @@ export type Test<T = Context> = {
 type Handler = Callback<object>;
 type Group = {
   tests: { name: string; handler: Handler; only?: boolean; skip?: boolean }[];
-  skipped: number;
+  skipped: string[];
   before: Handler[];
   after: Handler[];
   setup: Handler[];
@@ -40,7 +40,7 @@ export type Scope = { state: Crumbs; next: Group };
 function group(): Group {
   return {
     tests: [],
-    skipped: 0,
+    skipped: [],
     before: [],
     after: [],
     setup: [],
@@ -77,7 +77,7 @@ export function suite(name = "", context: object = {}) {
   register.skip = (name?: string, handler?: Handler) => {
     if (handler)
       scope().next.tests.push({ name: name ?? "", handler, skip: true });
-    else scope().next.skipped++;
+    else scope().next.skipped.push(name ?? "");
   };
   function hook(once: "before" | "after", each: "setup" | "teardown") {
     function add(handler: Handler) {
@@ -109,18 +109,19 @@ async function execute(
   let only = options.only !== false && tests.some((test) => test.only);
   let pattern = options.testNamePattern;
   if (pattern) {
-    tests = tests.filter(
-      (test) =>
-        test.name.search(pattern) !== -1 ||
-        (name && `${name} ${test.name}`.search(pattern) !== -1),
-    );
+    let matches = (title: string) =>
+      title.search(pattern) !== -1 ||
+      (name !== "" && `${name} ${title}`.search(pattern) !== -1);
+    tests = tests.filter((test) => matches(test.name));
+    result.skipped += jobs.skipped.filter(matches).length;
     if (!tests.length) return true;
+  } else {
+    result.skipped += jobs.skipped.length;
   }
   let passed = 0,
     total = 0,
     errors = "";
   state.__suite__ = name;
-  result.skipped += jobs.skipped;
 
   function fail(error: unknown, hook?: string) {
     let title = state.__test__;

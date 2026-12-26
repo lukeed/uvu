@@ -181,6 +181,7 @@ beforeAll(async () => {
       auth.after(() => console.log("close auth"));
       auth("refresh token", async () => console.log("refreshed"));
       auth("sign in", () => console.log("signed in"));
+      auth.skip("pending");
       auth.run();
       test("reset", () => console.log("default suite"));
       test.run();
@@ -215,7 +216,7 @@ beforeAll(async () => {
       let files = await parse("filter", /^auth/);
       let matches = await run(files.suites, {testNamePattern: names});
       assert.is(matches.passed, 2);
-      assert.is(matches.skipped, 0);
+      assert.is(matches.skipped, 1);
       assert.is(names.lastIndex, 0);
       for (let i=0; i<2; i++) {
         test("manual", () => {});
@@ -468,6 +469,19 @@ for (let runtime of ["node", "bun", "deno"]) {
         plain.stdout,
         /open auth|close auth|open other|close other/,
       );
+    });
+    test("matches named skips without a callback, but never runs them", () => {
+      let { stdout } = execute([
+        ...cli,
+        "filter",
+        "auth",
+        "-t",
+        "^pending$",
+        "--no-skip",
+      ]);
+      assert.match(stdout, /Total:\s+0/);
+      assert.match(stdout, /Skipped:\s+1/);
+      assert.doesNotMatch(stdout, /open auth|close auth/);
     });
     test("name filtering respects only, skip and their overrides", () => {
       let args = [...cli, "flags", "-t", "normal|skip|only"];
