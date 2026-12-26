@@ -6,6 +6,7 @@
 
   Options
     -b, --bail       Stop on the first failure
+    -t, --title      Run tests matching a name pattern
     -i, --ignore     Skip matching paths (repeatable)
     -r, --require    Preload a module (repeatable)
     -C, --cwd        Resolve paths from this directory (default .)
@@ -37,6 +38,20 @@ uvu -C app tests '^api/'      # app/tests/api/...
 The search skips `.git` & `node_modules` directories. It doesn’t follow symlinks. `--ignore` applies before uvu opens a directory.
 
 `--cwd` sets the base for the search and preloads. It doesn’t change your process’s working directory. File names in the report are relative to your terminal, so you can click them even with `--cwd`.
+
+## Filtering by test name
+
+`[pattern]` picks **files**. `-t` (or `--title`) picks **tests** inside those files. You can use both:
+
+```sh
+uvu tests -t 'refresh token'
+uvu tests '^auth\.mjs$' -t '^refresh token$'
+uvu tests --title '^Auth (refresh|revoke)'
+```
+
+The CLI tries a case-insensitive regular expression against the test name and, for a named suite, `suite name` + a space + `test name`. You don’t need to edit your tests or add `.only`.
+
+The files still load. A suite with no matching names runs no hooks. Filtered tests don’t count as skipped. `.only` and `.skip` still apply unless you override them.
 
 ## Preloads
 
@@ -84,8 +99,10 @@ import { parse } from "uvu/parse";
 import { run } from "uvu/run";
 
 let { suites } = await parse("tests", /\.mjs$/, { ignore: /fixtures/ });
-let result = await run(suites, { bail: true });
+let result = await run(suites, { name: "refresh token", bail: true });
 console.log(JSON.stringify(result));
 ```
 
-`run()` accepts `bail`, `quiet`, `only` & `skip`. The last two default to `true`, so set them to `false` for the behavior of `--no-only` & `--no-skip`. You get the same [result](./api.uvu.md#results) as `exec()`. Normal module caching applies: use a new process to rerun the same files.
+`name: "refresh token"` works just like `-t 'refresh token'`. Strings are case-insensitive regular expressions. Pass a `RegExp` to choose your own flags, e.g. `name: /^Auth /` for a case-sensitive match.
+
+`run()` also accepts `bail`, `quiet`, `only` & `skip`. The last two default to `true`, so set them to `false` for the behavior of `--no-only` & `--no-skip`. You get the same [result](./api.uvu.md#results) as `exec()`. Normal module caching applies: use a new process to rerun the same files.

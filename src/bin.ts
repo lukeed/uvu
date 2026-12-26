@@ -5,6 +5,7 @@ import { inspect, parseArgs, stripVTControlCharacters } from "node:util";
 import * as color from "./color.js";
 import { parse } from "./parse.js";
 import { run } from "./run.js";
+import * as runner from "./runner.js";
 
 const HELP = `
   Usage
@@ -12,6 +13,7 @@ const HELP = `
 
   Options
     -b, --bail       Stop on the first failure
+    -t, --title      Run tests matching a name pattern
     -i, --ignore     Skip matching paths (repeatable)
     -r, --require    Preload a module (repeatable)
     -C, --cwd        Resolve paths from this directory (default .)
@@ -30,6 +32,7 @@ async function main() {
     allowPositionals: true,
     options: {
       bail: { type: "boolean", short: "b" },
+      title: { type: "string", short: "t" },
       ignore: { type: "string", short: "i", multiple: true },
       require: { type: "string", short: "r", multiple: true },
       cwd: { type: "string", short: "C" },
@@ -55,6 +58,11 @@ async function main() {
     process.setSourceMapsEnabled?.(true);
   if (values["no-color"] || values.color) color.configure(!values["no-color"]);
   let [dir, pattern] = positionals;
+  try {
+    var title = runner.pattern(values.title);
+  } catch (cause) {
+    throw new Error(`Invalid --title: ${values.title}`, { cause });
+  }
   let { suites } = await parse(dir, pattern, values);
   let cwd = process.cwd();
   for (let suite of suites) {
@@ -63,6 +71,7 @@ async function main() {
       isAbsolute(name) || name.startsWith("../") ? name : `./${name}`;
   }
   await run(suites, {
+    name: title,
     bail: values.bail,
     quiet: values.quiet,
     only: !values["no-only"],
