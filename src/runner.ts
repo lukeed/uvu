@@ -14,6 +14,11 @@ export type Result = {
 };
 
 export namespace Result {
+  /** One suite run, e.g. `let { ok, passed } = await test.run()`. */
+  export type Suite = Pick<Result, "total" | "passed" | "skipped"> & {
+    ok: boolean;
+  };
+
   export type Failure = {
     file?: string;
     suite: string;
@@ -40,8 +45,8 @@ export type Batch = {
   result: Result;
   start: number;
   file?: string;
-  queued: Map<Scope, () => Promise<boolean>>;
-  pending: Promise<boolean>;
+  queued: Map<Scope, () => Promise<Result.Suite>>;
+  pending: Promise<Result.Suite | void>;
   done?: Promise<Result>;
 };
 
@@ -62,7 +67,7 @@ function start(options: Options): Batch {
     start: now(),
     result: { total: 0, passed: 0, skipped: 0, failures: [], duration: 0 },
     queued: new Map(),
-    pending: Promise.resolve(true),
+    pending: Promise.resolve(),
   });
 }
 
@@ -76,21 +81,29 @@ function current() {
   return batch;
 }
 
-export function schedule(scope: Scope, run: () => Promise<boolean>) {
+export function schedule(scope: Scope, run: () => Promise<Result.Suite>) {
   current().queued.set(scope, run);
 }
 
 /** Keep suites in registration order, including top-level `await test.run()`. */
 export function enqueue(
   scope: Scope,
-  job: (batch: Batch) => Promise<boolean>,
-): Promise<boolean> {
+  job: (batch: Batch) => Promise<Result.Suite>,
+): Promise<Result.Suite> {
   let batch = current();
   batch.queued.delete(scope);
-  return (batch.pending = batch.pending.then(() => {
-    if (batch.options.bail && batch.result.failures.length) return false;
-    return job(batch);
-  }));
+  let pending = batch.pending.then(async () => {
+    let { result } = batch;
+    if (batch.options.bail && result.failures.length)
+      return { ok: false, total: 0, passed: 0, skipped: 0 };
+    let summary = await job(batch);
+    result.total += summary.total;
+    result.passed += summary.passed;
+    result.skipped += summary.skipped;
+    return summary;
+  });
+  batch.pending = pending;
+  return pending;
 }
 
 async function drain(batch: Batch) {
