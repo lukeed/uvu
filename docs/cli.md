@@ -63,7 +63,7 @@ uvu -r ./setup.mjs -r ./db.cjs tests
 
 ## Running tests
 
-`uvu` runs the files in sorted order, in one process. Each suite needs a [`.run()` call](./api.uvu.md#suiterun). Tests and hooks can be async.
+`uvu` runs the files in sorted order, in one process. Suites [run automatically](./api.uvu.md#suiterun) after the file loads. Tests and hooks can be async.
 
 - `--bail` stops after the first failure. Cleanup still runs.
 - `--no-only` ignores `.only` markers. `--no-skip` runs skipped tests that have a callback. Use both in CI to run all the tests you’ve registered.

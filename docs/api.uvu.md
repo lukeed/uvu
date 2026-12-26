@@ -9,11 +9,9 @@ import * as assert from "uvu/assert";
 test("the answer", () => {
   assert.is(6 * 7, 42);
 });
-
-test.run();
 ```
 
-You can run that file with `node`, `bun`, `deno` or the [uvu CLI](./cli.md). Remember to call `.run()` in all four cases.
+You can run that file with `node`, `bun`, `deno` or the [uvu CLI](./cli.md). No `.run()` needed!
 
 ## API
 
@@ -43,7 +41,9 @@ Skip this test. Neither its callback nor its per-test hooks will run. The CLI ca
 
 ### `suite.run()`
 
-Queue the suite. You **must** call this for each suite you want to run. It returns a `Promise<boolean>` that’s `true` if the suite passed. You don’t have to wait for it.
+The first test you register schedules the suite. The CLI waits for each file to finish loading. If you run a file directly, uvu starts on the next turn of the event loop. Register related tests & hooks together. For async setup, use `before()` instead of putting a top-level `await` between tests.
+
+`.run()` is optional. Call it to queue the tests you’ve registered so far, or use `let ok = await suite.run()` to get a boolean. Explicitly queued tests don’t run again.
 
 After you call `.run()`, you can reuse the suite. It keeps its context, but starts a new list of tests & hooks.
 
@@ -79,8 +79,6 @@ Now.only("should progress with time", () => {
   assert.is(Date.now(), 101);
   assert.is(Date.now(), 102);
 });
-
-Now.run();
 ```
 
 ## Hooks
@@ -106,8 +104,6 @@ test.after.each(() => console.log(">> AFTER"));
 
 test("foo", () => console.log(">>>> TEST: FOO"));
 test("bar", () => console.log(">>>> TEST: BAR"));
-
-test.run();
 
 // SETUP
 // >> BEFORE
@@ -153,20 +149,17 @@ User("starts with one user", ({ users, __suite__ }) => {
   assert.is(__suite__, "User");
   assert.equal(users, ["Luke"]);
 });
-
-User.run();
 ```
 
 ## Results
 
-For a test file, `.run()` is enough. If you’re writing your own runner, `exec()` waits for the queued suites and returns a report. Pass `true` to stop on the first failure.
+Use `await exec()` to run the suites you’ve registered and get a report. Pass `true` to stop on the first failure.
 
 ```js
 import { test, exec } from "uvu";
 import * as assert from "uvu/assert";
 
 test("sum", () => assert.is(1 + 2, 3));
-test.run();
 
 let result = await exec();
 console.log(JSON.stringify(result));

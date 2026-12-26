@@ -52,11 +52,9 @@ test("JSON", () => {
   assert.snapshot(output, `{"foo":"hello","bar":"world"}`);
   assert.equal(JSON.parse(output), input, "matches original");
 });
-
-test.run();
 ```
 
-Now pick one:
+That’s it. No `test.run()` needed! Now pick one:
 
 ```sh
 uvu tests                 # everything in tests/

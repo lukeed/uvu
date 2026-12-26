@@ -19,7 +19,7 @@ bun tests/math.js
 deno tests/math.js
 ```
 
-- [basic](./basic/) — Start here. Each file has its own `test.run()`.
+- [basic](./basic/) — Start here. The tests run without an explicit `test.run()`.
 - [suites](./suites/) — Group related tests with `suite()`.
 - [esm.mjs](./esm.mjs/) and [esm.dual](./esm.dual/) — Use `.mjs`, or mix `import` & `require` in one project.
 - [typescript.module](./typescript.module/) — Run `.ts` tests on Node, Bun & Deno without a loader. Try `bun run test:bun` or `bun run test:deno` too.
