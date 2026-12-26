@@ -2,49 +2,56 @@ name: CI
 
 on:
   push:
-    paths-ignore:
-      - 'docs/**'
-      - 'bench/**'
-      - 'examples/**'
-      - 'shots/**'
-    branches:
-    - master
+    branches: [master, next]
   pull_request:
-    paths-ignore:
-      - 'docs/**'
-      - 'bench/**'
-      - 'examples/**'
-      - 'shots/**'
-    branches:
-    - master
+    branches: [master, next]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
 
 jobs:
-  test:
-    name: Node.js v${{ matrix.nodejs }} (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 3
-    strategy:
-      matrix:
-        nodejs: [8, 10, 12, 14]
-        os: [ubuntu-latest, windows-latest, macOS-latest]
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-    - uses: actions/checkout@v2
-    - uses: actions/setup-node@v1
-      with:
-        node-version: ${{ matrix.nodejs }}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
+        with:
+          cache: false
+      - run: bun install --frozen-lockfile
+      - run: tidy check src scripts docs readme.md .github/workflows ./*.json ./*.jsonc ./*.toml
+      - run: bun check
+      - run: bun test src
 
-    - name: Install
-      run: |
-        npm install
-        npm install -g nyc@13
-
-    - name: Test w/ Coverage
-      run: nyc --include=src npm test
-
-    - name: Report
-      if: matrix.nodejs >= 14 && matrix.os == 'ubuntu-latest'
-      run: |
-        nyc report --reporter=text-lcov > coverage.lcov
-        bash <(curl -s https://codecov.io/bash)
-      env:
-        CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+  package:
+    name: Node ${{ matrix.node }}, Bun & Deno (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        node: ["20.17.0", "20.19.0", "22.1.0", "22.12.0", "22", "24", "26"]
+        include:
+          - os: windows-latest
+            node: "24"
+          - os: macos-latest
+            node: "24"
+    env:
+      MISE_NODE_VERSION: ${{ matrix.node }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
+        with:
+          cache: false
+      - run: bun install --frozen-lockfile
+      - name: Pack and test the CLI and individual files on Node, Bun and Deno
+        run: bun test scripts/package.test.ts
