@@ -117,11 +117,51 @@ beforeAll(async () => {
   );
   let files: Record<string, string> = {
     "test.mjs": ESM,
+    "automatic.mjs": `
+      import {test, suite} from "uvu";
+      test("first", async () => {
+        await new Promise(resolve => setTimeout(resolve, 5));
+        console.log("automatic default");
+      });
+      let auth = suite("Auth", { count:0 });
+      auth("ignored", () => { throw Error("not selected") });
+      auth.skip("skip", () => { throw Error("skipped test ran") });
+      auth.only("refresh", ctx => console.log("automatic named " + ctx.count));
+      auth.before(ctx => { ctx.count++ });
+      auth.after(() => console.log("automatic cleanup"));
+      let skipped = suite("skipped");
+      skipped.skip();
+      console.log("registered");`,
+    "automatic-fail.mjs": `
+      import {test} from "uvu";
+      test("bad", () => Promise.reject("implicit failure"));
+      test.after.each(() => console.log("cleanup once"));
+      test("good", () => console.log("continuing"));`,
+    "busy.mjs": `
+      import { test } from "uvu";
+      let timer = setInterval(() => {}, 1000);
+      test("ready", () => console.log("ready"));
+      test.after(() => clearInterval(timer));`,
+    "automatic.cjs": `
+      let {test} = require("uvu");
+      test("first", () => console.log("implicit cjs"));`,
+    "mixed.mjs": `
+      import {suite, test} from "uvu";
+      test("one", () => console.log("explicit call"));
+      let ok = test.run();
+      test("two", () => console.log("implicit call"));
+      let other = suite("named");
+      other("three", () => console.log("other call"));
+      if (!await ok) throw Error("expected success");`,
+    "late.mjs": `
+      import {test} from "uvu";
+      test("old", () => { throw Error("too soon") });
+      await new Promise(resolve => setTimeout(resolve, 10));
+      test.only("new", () => console.log("module loaded"));`,
     "browser.mjs": `
       import {test} from "uvu";
       import * as assert from "uvu/assert";
-      test("browser", () => assert.equal({one:1},{one:1}));
-      test.run();`,
+      test("browser", () => assert.equal({one:1},{one:1}));`,
     "native.mjs": `
       import {test} from "uvu";
       import * as assert from "node:assert/strict";
@@ -133,7 +173,7 @@ beforeAll(async () => {
       test("maps", () => { if (value) throw Error("mapped") });
       test.run();`,
     "require.cjs": CJS,
-    "typed.ts": `import {test} from "uvu"; let value: number = 1; test("typed", () => { if (value !== 1) throw Error() }); test.run();`,
+    "typed.ts": `import {test} from "uvu"; let value: number = 1; test("typed", () => { if (value !== 1) throw Error() });`,
     "failures.mjs": FAILURES,
     "exit.mjs":
       'import {test} from "uvu"; test("exit", () => process.exit(0)); test.run();',
@@ -162,11 +202,17 @@ beforeAll(async () => {
       'import {test} from "uvu"; test("setup", () => { if (globalThis.preloads !== "first second third") throw Error("missing preload") }); test.run();',
     "independent/a.mjs": `
       import {test} from "uvu";
-      test.before(() => { throw Error("leaked hook") });
-      test("omitted", () => { throw Error("leaked test") });`,
+      test.before(ctx => ctx.value = 1);
+      test("implicit", ctx => {
+        if (ctx.value !== 1) throw Error("missing hook");
+        console.log("ran first file");
+      });`,
     "independent/b.mjs": `
       import {test} from "uvu";
-      test("first", ctx => ctx.value = 1);
+      test("second", ctx => {
+        if (ctx.value) throw Error("leaked hook");
+        ctx.value = 1;
+      });
       test.run();`,
     "independent/c.mjs": `
       import {test} from "uvu";
@@ -201,8 +247,7 @@ beforeAll(async () => {
       import {test} from "uvu";
       test("fail", () => {throw Error("first error")});
       test("next", () => console.log("later test"));
-      test.after(() => console.log("always cleanup"));
-      test.run();`,
+      test.after(() => console.log("always cleanup"));`,
     "bail/b.js": 'console.log("later file");',
     "by-name.mjs": `
       import * as assert from "uvu/assert";
@@ -314,6 +359,10 @@ test("uses source maps for Node CLI failures", () => {
 });
 
 test(`Node ${NODE} can require all five ESM entries`, () => {
+  assert.match(
+    execute(["node", ...FLAG, "automatic.cjs"]).stdout,
+    /Passed:\s+1/,
+  );
   assert.match(execute(["node", ...FLAG, "require.cjs"]).stdout, /Passed:\s+1/);
   assert.match(
     execute(["node", ...FLAG, BIN, ".", "^require\\.cjs$"]).stdout,
@@ -325,6 +374,55 @@ for (let runtime of ["node", "bun", "deno"]) {
   let cli =
     runtime === "deno" ? [runtime, "run", "--allow-read", BIN] : [runtime, BIN];
   describe(runtime, () => {
+    test("auto-runs default and named suites once", () => {
+      for (let command of [
+        [runtime, "automatic.mjs"],
+        [...cli, ".", "^automatic\\.mjs$"],
+      ]) {
+        let { stdout } = execute(command);
+        assert.match(
+          stdout,
+          /registered[\s\S]*automatic default[\s\S]*automatic named 1[\s\S]*automatic cleanup/,
+        );
+        assert.match(stdout, /Passed:\s+2/);
+        assert.match(stdout, /Skipped:\s+3/);
+        assert.equal(stdout.match(/Total:/g)?.length, 1);
+      }
+    });
+    test("does not wait for open handles before starting a direct file", () => {
+      assert.match(execute([runtime, "busy.mjs"]).stdout, /Passed:\s+1/);
+    });
+    test("auto-runs failures with a nonzero exit and cleanup", () => {
+      for (let command of [
+        [runtime, "automatic-fail.mjs"],
+        [...cli, ".", "^automatic-fail\\.mjs$"],
+      ]) {
+        let { stdout } = execute(command, 1);
+        assert.match(stdout, /implicit failure/);
+        assert.match(stdout, /continuing/);
+        assert.equal(stdout.match(/cleanup once/g)?.length, 2);
+        assert.match(stdout, /Failures:\s+1/);
+      }
+    });
+    test("supports explicit and implicit .run() in the same file", () => {
+      for (let command of [
+        [runtime, "mixed.mjs"],
+        [...cli, ".", "^mixed\\.mjs$"],
+      ]) {
+        let { stdout } = execute(command);
+        assert.match(
+          stdout,
+          /explicit call[\s\S]*implicit call[\s\S]*other call/,
+        );
+        assert.match(stdout, /Passed:\s+3/);
+        assert.equal(stdout.match(/Total:/g)?.length, 1);
+      }
+    });
+    test("collects the whole module before the CLI auto-runs it", () => {
+      let { stdout } = execute([...cli, ".", "^late\\.mjs$"]);
+      assert.match(stdout, /module loaded/);
+      assert.match(stdout, /Skipped:\s+1/);
+    });
     test("runs the file directly without flags", () => {
       let { stdout } = execute([runtime, "test.mjs"]);
       assert.match(stdout, /Passed:\s+3/);
@@ -375,7 +473,8 @@ for (let runtime of ["node", "bun", "deno"]) {
       });
       assert.equal(stdout.match(/Total:/g)?.length, 1);
       assert.doesNotMatch(stdout, /\x1b/);
-      assert.match(stdout, /Passed:\s+2/);
+      assert.match(stdout, /Passed:\s+3/);
+      assert.equal(stdout.match(/ran first file/g)?.length, 1);
       assert.doesNotMatch(stdout, /leaked/);
     });
     test("combines ignores", () => {
