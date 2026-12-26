@@ -23,8 +23,8 @@ export namespace Result {
 }
 
 export type Options = {
-  /** Match the test name or its suite and test name, e.g. `/^Auth refresh/`. */
-  testNamePattern?: RegExp;
+  /** Match test names, e.g. `"refresh token"` (case-insensitive) or `/^Auth /`. */
+  name?: string | RegExp;
   bail?: boolean;
   quiet?: boolean;
   only?: boolean;
@@ -136,8 +136,14 @@ export function exec(bail = false): Promise<Result> {
   return (batch.done ??= finish(batch));
 }
 
+/** Strings follow `-t`; a supplied RegExp keeps its flags. */
+export function pattern(name?: string | RegExp) {
+  if (name === undefined) return;
+  return typeof name === "string" ? new RegExp(name, "i") : new RegExp(name);
+}
+
 export async function load(files: File[], options: Options) {
   if (host[BATCH]) throw new Error("A test run is already in progress");
-  let batch = start({ ...options });
+  let batch = start({ ...options, name: pattern(options.name) });
   return (batch.done = finish(batch, files));
 }

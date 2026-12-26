@@ -204,6 +204,16 @@ beforeAll(async () => {
       test.after(() => console.log("always cleanup"));
       test.run();`,
     "bail/b.js": 'console.log("later file");',
+    "by-name.mjs": `
+      import * as assert from "uvu/assert";
+      import { parse } from "uvu/parse";
+      import { run } from "uvu/run";
+      let { suites } = await parse("filter", /^auth/);
+      await assert.rejects(run(suites, { name: "[" }), error => error instanceof SyntaxError);
+      let options = Object.freeze({ name: "^REFRESH TOKEN$" });
+      let result = await run(suites, options);
+      assert.is(result.passed, 1);
+      assert.is(result.skipped, 0);`,
     "program.mjs": `
       import {test, exec} from "uvu";
       import * as assert from "uvu/assert";
@@ -212,9 +222,10 @@ beforeAll(async () => {
       let {suites} = await parse("project/tests", /^suite/);
       let summary = await run(suites);
       assert.is(summary.passed, 2);
-      let names = /^Auth /gi;
+      let names = /^Auth |^RESET$/g;
+      Object.freeze(names);
       let files = await parse("filter", /^auth/);
-      let matches = await run(files.suites, {testNamePattern: names});
+      let matches = await run(files.suites, {name: names});
       assert.is(matches.passed, 2);
       assert.is(matches.skipped, 1);
       assert.is(names.lastIndex, 0);
@@ -261,10 +272,9 @@ test("the tarball ships a single ESM graph, types and the installed CLI", async 
     process.platform === "win32"
       ? ["bun", "run", "uvu"]
       : [join(ROOT, "node_modules/.bin/uvu")];
-  assert.match(
-    execute([...command, "--help"]).stdout,
-    /uvu \[dir\] \[pattern\]/,
-  );
+  let help = execute([...command, "--help"]).stdout;
+  assert.match(help, /uvu \[dir\] \[pattern\]/);
+  assert.match(help, /-t, --title\s/);
   assert.ok(execute([...command, "--version"]).stdout.includes(pkg.version));
   assert.match(
     execute([...command, "project/tests", "^suite\\.mjs#one"]).stdout,
@@ -456,11 +466,7 @@ for (let runtime of ["node", "bun", "deno"]) {
       );
       assert.match(stdout, /Total:\s+1/);
       assert.match(stdout, /Skipped:\s+0/);
-      let named = execute([
-        ...cli,
-        "--test-name-pattern=^auth (refresh|sign)",
-        ...files,
-      ]);
+      let named = execute([...cli, "--title=^auth (refresh|sign)", ...files]);
       assert.match(named.stdout, /Passed:\s+2/);
       assert.doesNotMatch(named.stdout, /other|default suite/i);
       let plain = execute([...cli, ...files, "-t", "^reset$"]);
@@ -504,7 +510,7 @@ for (let runtime of ["node", "bun", "deno"]) {
         [...cli, "filter", "-t", "[", "--no-color"],
         1,
       );
-      assert.match(stderr, /Invalid --test-name-pattern/);
+      assert.match(stderr, /Invalid --title/);
       assert.doesNotMatch(stdout + stderr, /open auth|loaded an excluded file/);
     });
     test("applies focus, skip and quiet flags", () => {
@@ -529,6 +535,23 @@ for (let runtime of ["node", "bun", "deno"]) {
         ]) {
           assert.match(execute(cmd, 1).stderr, /Exiting early/);
         }
+      }
+    });
+    test("run matches strings like --title", () => {
+      let args =
+        runtime === "deno" ? [runtime, "run", "--allow-read"] : [runtime];
+      let api = execute([...args, "by-name.mjs"]);
+      let selected = execute([
+        ...cli,
+        "filter",
+        "auth",
+        "--title",
+        "^REFRESH TOKEN$",
+      ]);
+      for (let output of [api.stdout, selected.stdout]) {
+        assert.match(output, /refreshed/);
+        assert.doesNotMatch(output, /signed in|default suite|open other/);
+        assert.match(output, /Passed:\s+1/);
       }
     });
     test("runs several programmatic batches without replaying them", () => {
@@ -596,7 +619,8 @@ test("checks a strict NodeNext consumer against the packed declarations", async 
     let result: Result = await exec();
     let options: Options = {cwd:"project", ignore:/setup/};
     let files: Suite[] = (await parse("tests", undefined, options)).suites;
-    result = await run(files, {bail:true, testNamePattern:/example/});
+    result = await run(files, {bail:true, name:/example/});
+    result = await run(files, {name:"refresh token"});
     let report: string = diff.compare(result.passed, 2);
     new assert.Assertion({details:true});
     new assert.Assertion({message:report});

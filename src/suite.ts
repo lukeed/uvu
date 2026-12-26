@@ -107,7 +107,7 @@ async function execute(
 ) {
   let { tests, before, after, setup, teardown } = jobs;
   let only = options.only !== false && tests.some((test) => test.only);
-  let pattern = options.testNamePattern;
+  let pattern = options.name;
   if (pattern) {
     let matches = (title: string) =>
       title.search(pattern) !== -1 ||
