@@ -22,8 +22,8 @@ export type Test<T = Context> = {
   skip(name?: string, test?: Callback<T>): void;
   before: Hook<T>;
   after: Hook<T>;
-  /** Flush now and get the result, e.g. `let ok = await test.run()`. */
-  run(): Promise<boolean>;
+  /** Run this group now, e.g. `let { ok, total } = await test.run()`. */
+  run(): Promise<runner.Result.Suite>;
 };
 
 type Handler = Callback<object>;
@@ -119,16 +119,15 @@ async function execute(
 ) {
   let { tests, before, after, setup, teardown } = jobs;
   let only = options.only !== false && tests.some((test) => test.only);
+  let skipped = jobs.skipped.length;
   let pattern = options.name;
   if (pattern) {
     let matches = (title: string) =>
       title.search(pattern) !== -1 ||
       (name !== "" && `${name} ${title}`.search(pattern) !== -1);
     tests = tests.filter((test) => matches(test.name));
-    result.skipped += jobs.skipped.filter(matches).length;
-    if (!tests.length) return true;
-  } else {
-    result.skipped += jobs.skipped.length;
+    skipped = jobs.skipped.filter(matches).length;
+    if (!tests.length) return { ok: true, total: 0, passed: 0, skipped };
   }
   let passed = 0,
     total = 0,
@@ -161,7 +160,7 @@ async function execute(
       (only && !test.only) ||
       (test.skip && options.skip !== false)
     ) {
-      result.skipped++;
+      skipped++;
       continue;
     }
     total++;
@@ -195,15 +194,13 @@ async function execute(
       fail(error, "after");
     }
   }
-  result.passed += passed;
-  result.total += total;
   if (!options.quiet)
     report.write(
       paint(errors ? "red" : "green", `  (${passed} / ${total})`) + "\n",
     );
   else if (errors && file) report.write(paint("file", file) + "\n");
   if (errors) report.write(errors + "\n");
-  return !errors;
+  return { ok: !errors, total, passed, skipped };
 }
 
 /** Register tests in the default suite, e.g. `test("sum", check)`. */

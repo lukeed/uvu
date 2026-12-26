@@ -47,8 +47,8 @@ test("suite hooks, context and breadcrumbs run in registration order", async () 
   });
   let second = suite.run();
   let result = await uvu.exec();
-  assert.equal(await first, true);
-  assert.equal(await second, true);
+  assert.deepEqual(await first, { ok: true, total: 2, passed: 2, skipped: 0 });
+  assert.deepEqual(await second, { ok: true, total: 1, passed: 1, skipped: 0 });
   assert.equal(result.total, 3);
   assert.equal(result.passed, 3);
   assert.equal(result.skipped, 0);
@@ -77,11 +77,23 @@ test("skip and only select tests within their own suite", async () => {
   suite.skip();
   suite.only("a", () => {});
   suite.only("b", () => {});
-  suite.run();
+  let focused = suite.run();
   uvu.test.skip("skipped", () => assert.fail());
   uvu.test("default", (ctx) => events.push(ctx.__test__));
-  uvu.test.run();
+  let unnamed = uvu.test.run();
   let { passed, skipped, total } = await uvu.exec();
+  assert.deepEqual(await focused, {
+    ok: true,
+    total: 2,
+    passed: 2,
+    skipped: 3,
+  });
+  assert.deepEqual(await unnamed, {
+    ok: true,
+    total: 1,
+    passed: 1,
+    skipped: 1,
+  });
   assert.deepEqual(events, ["a", "b", "default"]);
   assert.equal(passed, 3);
   assert.equal(total, 3);
@@ -164,6 +176,6 @@ test("hook registration alone does not schedule a suite", async () => {
   assert.equal(calls, 0);
   let result = helper.run();
   await uvu.exec();
-  assert.equal(await result, true);
+  assert.deepEqual(await result, { ok: true, total: 0, passed: 0, skipped: 0 });
   assert.equal(calls, 1);
 });

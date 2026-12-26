@@ -149,11 +149,35 @@ beforeAll(async () => {
     "mixed.mjs": `
       import {suite, test} from "uvu";
       test("one", () => console.log("explicit call"));
-      let ok = test.run();
+      let summary = test.run();
       test("two", () => console.log("implicit call"));
       let other = suite("named");
       other("three", () => console.log("other call"));
-      if (!await ok) throw Error("expected success");`,
+      if (!(await summary).ok) throw Error("expected success");`,
+    "summaries.mjs": `
+      import {suite, test} from "uvu";
+      let setup = suite("setup");
+      setup.before(() => { throw Error("setup failed") });
+      setup("blocked", () => { throw Error("unexpected test") });
+      let cleanup = suite("cleanup");
+      cleanup("pass", () => {});
+      cleanup.after(async () => { throw Error("cleanup failed") });
+      let both = suite("both");
+      both("fail", () => { throw Error("test failed") });
+      both.after.each(() => { throw Error("cleanup failed too") });
+      test.skip("later");
+      test("next", async () => {});
+      let results = await Promise.all([setup.run(), cleanup.run(), both.run(), test.run()]);
+      console.log("summaries=" + JSON.stringify(results));`,
+    "selected.mjs": `
+      import {suite, test} from "uvu";
+      let other = suite("other");
+      other("elsewhere", () => {});
+      test("yes", () => {});
+      test("no", () => { throw Error("not selected") });
+      test.skip("yes skip");
+      test.skip("no skip");
+      console.log("selected=" + JSON.stringify(await test.run()));`,
     "late.mjs": `
       import {test} from "uvu";
       test("old", () => { throw Error("too soon") });
@@ -277,9 +301,9 @@ beforeAll(async () => {
       assert.is(names.lastIndex, 0);
       for (let i=0; i<2; i++) {
         test("manual", () => {});
-        let ok = test.run();
+        let local = test.run();
         let result = await exec();
-        assert.ok(await ok);
+        assert.equal(await local, {ok:true, total:1, passed:1, skipped:0});
         assert.is(result.total, 1);
         console.log("manual pass");
       }`,
@@ -431,6 +455,63 @@ for (let runtime of ["node", "bun", "deno"]) {
         );
         assert.match(stdout, /Passed:\s+3/);
         assert.equal(stdout.match(/Total:/g)?.length, 1);
+      }
+    });
+    test("returns suite counts and reflects failures in hooks", () => {
+      for (let command of [
+        [runtime, "summaries.mjs"],
+        [...cli, ".", "^summaries\\.mjs$"],
+      ]) {
+        let { stdout } = execute(command, 1);
+        let summaries = stdout.match(/summaries=(.*)/)?.[1];
+        assert.ok(summaries, stdout);
+        assert.deepEqual(JSON.parse(summaries), [
+          { ok: false, total: 0, passed: 0, skipped: 1 },
+          { ok: false, total: 1, passed: 1, skipped: 0 },
+          { ok: false, total: 1, passed: 0, skipped: 0 },
+          { ok: true, total: 1, passed: 1, skipped: 1 },
+        ]);
+        assert.match(stdout, /Total:\s+3/);
+        assert.match(stdout, /Passed:\s+2/);
+        assert.match(stdout, /Skipped:\s+2/);
+        assert.match(stdout, /Failures:\s+4/);
+      }
+    });
+    test("a queued suite that never starts after bail returns no counts", () => {
+      let { stdout } = execute([...cli, ".", "^summaries\\.mjs$", "--bail"], 1);
+      let summaries = stdout.match(/summaries=(.*)/)?.[1];
+      assert.ok(summaries, stdout);
+      let stopped = { ok: false, total: 0, passed: 0, skipped: 0 };
+      assert.deepEqual(JSON.parse(summaries), [
+        { ...stopped, skipped: 1 },
+        stopped,
+        stopped,
+        stopped,
+      ]);
+      assert.match(stdout, /Skipped:\s+1/);
+      assert.match(stdout, /Failures:\s+1/);
+    });
+    test("suite counts include only names matching --title", () => {
+      for (let { pattern, total, skipped } of [
+        { pattern: "^yes", total: 1, skipped: 1 },
+        { pattern: "^yes skip$", total: 0, skipped: 1 },
+        { pattern: "^elsewhere$", total: 0, skipped: 0 },
+      ]) {
+        let { stdout } = execute([
+          ...cli,
+          ".",
+          "^selected\\.mjs$",
+          "--title",
+          pattern,
+        ]);
+        let data = stdout.match(/selected=(.*)/)?.[1];
+        assert.ok(data, stdout);
+        assert.deepEqual(JSON.parse(data), {
+          ok: true,
+          total,
+          passed: total,
+          skipped,
+        });
       }
     });
     test("collects the whole module before the CLI auto-runs it", () => {
@@ -729,7 +810,9 @@ test("checks a strict NodeNext consumer against the packed declarations", async 
       await assert.rejects(Promise.reject(null), value => value === null);
       await assert.not.rejects(Promise.resolve());
     });
-    let ok: boolean = await t.run();
+    let local: Result.Suite = await t.run();
+    let ok: boolean = local.ok;
+    let counts: number[] = [local.total, local.passed, local.skipped];
     let result: Result = await exec();
     let options: Options = {cwd:"project", ignore:/setup/};
     let files: Suite[] = (await parse("tests", undefined, options)).suites;
