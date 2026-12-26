@@ -45,7 +45,20 @@ The first test you register schedules the suite, even if it’s an `.only` or `.
 
 The CLI waits for each file to finish loading. If you run a file directly, uvu starts on the next turn of the event loop. Register related tests & hooks together. For async setup, use `before()` instead of putting a top-level `await` between tests.
 
-`.run()` is optional. Call it to start the tests you’ve registered so far, or use `let ok = await suite.run()` to find out if they passed. These tests won’t run a second time.
+`.run()` is optional. Call it to run the tests you’ve registered so far & get the result for just that suite. These tests won’t run a second time.
+
+```js
+import { test } from "uvu";
+import * as assert from "uvu/assert";
+
+test("sum", () => assert.is(1 + 2, 3));
+test.skip("division");
+
+let { ok, total, passed, skipped } = await test.run();
+// { ok: true, total: 1, passed: 1, skipped: 1 }
+```
+
+Both `test.run()` and `suite.run()` return a `Promise<Result.Suite>`. The counts follow the same rules as [`exec()`](#results). `ok` is `false` if a test or hook failed. For example, `after()` can fail even when `passed === total`. If `--bail` stops a queued suite before it starts, `ok` is `false` and all three counts are zero.
 
 After you call `.run()`, you can reuse the suite. It keeps its context, but starts a new list of tests & hooks.
 
