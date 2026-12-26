@@ -114,3 +114,30 @@ test("exec waits for suites registered during an async test", async () => {
   assert.equal((await uvu.exec()).passed, 2);
   assert.deepEqual(events, ["parent", "child"]);
 });
+
+test("exec flushes suites in registration order without explicit runs", async () => {
+  let events: string[] = [];
+  let a = uvu.suite("first"),
+    b = uvu.suite("second");
+  b("one", () => events.push("b1"));
+  a("one", () => events.push("a1"));
+  b("two", () => events.push("b2"));
+  a.before(() => events.push("setup"));
+  b.after(() => events.push("cleanup"));
+  assert.deepEqual(events, []);
+  let result = await uvu.exec();
+  assert.deepEqual(events, ["b1", "b2", "cleanup", "setup", "a1"]);
+  assert.equal(result.passed, 3);
+});
+
+test("adding a test during cleanup queues it for the same run", async () => {
+  let events: string[] = [];
+  let group = uvu.suite();
+  group("one", () => events.push("one"));
+  group.after(async () => {
+    await Promise.resolve();
+    group("two", () => events.push("two"));
+  });
+  assert.equal((await uvu.exec()).total, 2);
+  assert.deepEqual(events, ["one", "two"]);
+});

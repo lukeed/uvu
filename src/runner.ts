@@ -40,6 +40,7 @@ export type Batch = {
   result: Result;
   start: number;
   file?: string;
+  queued: Map<Scope, () => Promise<boolean>>;
   pending: Promise<boolean>;
   done?: Promise<Result>;
 };
@@ -60,20 +61,32 @@ function start(options: Options): Batch {
     color: enabled(),
     start: now(),
     result: { total: 0, passed: 0, skipped: 0, failures: [], duration: 0 },
+    queued: new Map(),
     pending: Promise.resolve(true),
   });
 }
 
+/** Direct files have no loader to flush them after registration. */
+function current() {
+  let batch = host[BATCH];
+  if (batch) return batch;
+  batch = start({});
+  let timer = setTimeout(exec);
+  batch.cancel = () => clearTimeout(timer);
+  return batch;
+}
+
+export function schedule(scope: Scope, run: () => Promise<boolean>) {
+  current().queued.set(scope, run);
+}
+
 /** Keep suites in registration order, including top-level `await test.run()`. */
 export function enqueue(
+  scope: Scope,
   job: (batch: Batch) => Promise<boolean>,
 ): Promise<boolean> {
-  let batch = host[BATCH];
-  if (!batch) {
-    batch = start({});
-    let timer = setTimeout(exec);
-    batch.cancel = () => clearTimeout(timer);
-  }
+  let batch = current();
+  batch.queued.delete(scope);
   return (batch.pending = batch.pending.then(() => {
     if (batch.options.bail && batch.result.failures.length) return false;
     return job(batch);
@@ -82,9 +95,10 @@ export function enqueue(
 
 async function drain(batch: Batch) {
   while (true) {
+    for (let run of batch.queued.values()) run();
     let pending = batch.pending;
     await pending;
-    if (batch.pending === pending) return batch.result;
+    if (batch.pending === pending && !batch.queued.size) return batch.result;
   }
 }
 
@@ -126,7 +140,7 @@ async function finish(batch: Batch, files?: File[]): Promise<Result> {
   }
 }
 
-/** Wait for queued suites and get the totals, e.g. `test.run(); await exec()`. */
+/** Wait for queued suites and get the totals, e.g. `let result = await exec()`. */
 export function exec(bail = false): Promise<Result> {
   let batch = host[BATCH] ?? start({});
   batch.cancel?.();

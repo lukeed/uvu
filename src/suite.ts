@@ -22,6 +22,7 @@ export type Test<T = Context> = {
   skip(name?: string, test?: Callback<T>): void;
   before: Hook<T>;
   after: Hook<T>;
+  /** Flush now and get the result, e.g. `let ok = await test.run()`. */
   run(): Promise<boolean>;
 };
 
@@ -68,16 +69,24 @@ export function suite(name = "", context: object = {}) {
     });
   }
 
+  function collect() {
+    let current = scope();
+    let jobs = current.next;
+    if (!jobs.tests.length && !jobs.skipped.length)
+      runner.schedule(current, run);
+    return jobs;
+  }
+
   function register(name: string, handler: Handler) {
-    scope().next.tests.push({ name, handler });
+    collect().tests.push({ name, handler });
   }
   register.only = (name: string, handler: Handler) => {
-    scope().next.tests.push({ name, handler, only: true });
+    collect().tests.push({ name, handler, only: true });
   };
   register.skip = (name?: string, handler?: Handler) => {
     if (handler)
-      scope().next.tests.push({ name: name ?? "", handler, skip: true });
-    else scope().next.skipped.push(name ?? "");
+      collect().tests.push({ name: name ?? "", handler, skip: true });
+    else collect().skipped.push(name ?? "");
   };
   function hook(once: "before" | "after", each: "setup" | "teardown") {
     function add(handler: Handler) {
@@ -90,12 +99,15 @@ export function suite(name = "", context: object = {}) {
   }
   register.before = hook("before", "setup");
   register.after = hook("after", "teardown");
-  register.run = () => {
+  function run() {
     let current = scope();
     let { state, next: jobs } = current;
     current.next = group();
-    return runner.enqueue((batch) => execute(name, state, jobs, batch));
-  };
+    return runner.enqueue(current, (batch) =>
+      execute(name, state, jobs, batch),
+    );
+  }
+  register.run = run;
   return register;
 }
 
@@ -194,5 +206,5 @@ async function execute(
   return !errors;
 }
 
-/** Register tests in the default suite, e.g. `test("sum", check); test.run()`. */
+/** Register tests in the default suite, e.g. `test("sum", check)`. */
 export const test = suite();
