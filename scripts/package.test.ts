@@ -124,13 +124,14 @@ beforeAll(async () => {
         console.log("automatic default");
       });
       let auth = suite("Auth", { count:0 });
+      auth.only("refresh", ctx => console.log("automatic named " + ctx.count));
       auth("ignored", () => { throw Error("not selected") });
       auth.skip("skip", () => { throw Error("skipped test ran") });
-      auth.only("refresh", ctx => console.log("automatic named " + ctx.count));
       auth.before(ctx => { ctx.count++ });
       auth.after(() => console.log("automatic cleanup"));
       let skipped = suite("skipped");
       skipped.skip();
+      skipped.before(() => console.log("skipped suite setup"));
       console.log("registered");`,
     "automatic-fail.mjs": `
       import {test} from "uvu";
@@ -388,6 +389,20 @@ for (let runtime of ["node", "bun", "deno"]) {
         assert.match(stdout, /Skipped:\s+3/);
         assert.equal(stdout.match(/Total:/g)?.length, 1);
       }
+    });
+    test("--title filters automatic suites before their hooks run", () => {
+      let { stdout } = execute([
+        ...cli,
+        ".",
+        "^automatic\\.mjs$",
+        "--title",
+        "^Auth refresh$",
+      ]);
+      assert.match(stdout, /automatic named 1/);
+      assert.match(stdout, /automatic cleanup/);
+      assert.doesNotMatch(stdout, /automatic default|skipped suite setup/);
+      assert.match(stdout, /Passed:\s+1/);
+      assert.match(stdout, /Skipped:\s+0/);
     });
     test("does not wait for open handles before starting a direct file", () => {
       assert.match(execute([runtime, "busy.mjs"]).stdout, /Passed:\s+1/);

@@ -41,9 +41,11 @@ Skip this test. Neither its callback nor its per-test hooks will run. The CLI ca
 
 ### `suite.run()`
 
-The first test you register schedules the suite. The CLI waits for each file to finish loading. If you run a file directly, uvu starts on the next turn of the event loop. Register related tests & hooks together. For async setup, use `before()` instead of putting a top-level `await` between tests.
+The first test you register schedules the suite, even if it’s an `.only` or `.skip`. Hooks alone don’t schedule a suite.
 
-`.run()` is optional. Call it to queue the tests you’ve registered so far, or use `let ok = await suite.run()` to get a boolean. Explicitly queued tests don’t run again.
+The CLI waits for each file to finish loading. If you run a file directly, uvu starts on the next turn of the event loop. Register related tests & hooks together. For async setup, use `before()` instead of putting a top-level `await` between tests.
+
+`.run()` is optional. Call it to start the tests you’ve registered so far, or use `let ok = await suite.run()` to find out if they passed. These tests won’t run a second time.
 
 After you call `.run()`, you can reuse the suite. It keeps its context, but starts a new list of tests & hooks.
 

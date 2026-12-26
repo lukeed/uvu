@@ -141,3 +141,29 @@ test("adding a test during cleanup queues it for the same run", async () => {
   assert.equal((await uvu.exec()).total, 2);
   assert.deepEqual(events, ["one", "two"]);
 });
+
+test("same-named suites have independent queues and hooks", async () => {
+  let events: string[] = [];
+  let left = uvu.suite("shared name");
+  let right = uvu.suite("shared name");
+  left.after(() => events.push("left cleanup"));
+  right.before(() => events.push("right setup"));
+  left("test", () => events.push("left"));
+  right("test", () => events.push("right"));
+  let result = await uvu.exec();
+  assert.equal(result.passed, 2);
+  assert.deepEqual(events, ["left", "left cleanup", "right setup", "right"]);
+});
+
+test("hook registration alone does not schedule a suite", async () => {
+  let calls = 0;
+  let helper = uvu.suite("setup");
+  helper.before(() => calls++);
+  uvu.test("ordinary", () => {});
+  assert.equal((await uvu.exec()).passed, 1);
+  assert.equal(calls, 0);
+  let result = helper.run();
+  await uvu.exec();
+  assert.equal(await result, true);
+  assert.equal(calls, 1);
+});
