@@ -22,5 +22,3 @@ test("mod", () => {
   assert.is(math.mod(-3, -2), -1);
   assert.is(math.mod(7, 4), 3);
 });
-
-test.run();

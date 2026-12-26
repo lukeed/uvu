@@ -14,5 +14,3 @@ test("dashify", () => {
   assert.is(utils.dashify("FooBar"), "foo-bar");
   assert.is(utils.dashify("foobar"), "foobar");
 });
-
-test.run();

@@ -1,11 +1,11 @@
 # Coming from Jest
 
-Start with one file. Import `test` & your assertions. Keep the test names. Add `test.run()` at the bottom. That’s what makes the file runnable on its own.
+Start with one file. Import `test` & your assertions. Keep the test names. Tests run automatically, even when you run the file on its own.
 
 | Jest | uvu |
 | --- | --- |
 | `test(name, fn)` or `it(name, fn)` | `test(name, fn)` |
-| `describe(name, fn)` | `let group = suite(name)`, then `group(name, fn)` for each test & `group.run()` once |
+| `describe(name, fn)` | `let group = suite(name)`, then `group(name, fn)` for each test |
 | `beforeAll` / `afterAll` | `test.before` / `test.after` |
 | `beforeEach` / `afterEach` | `test.before.each` / `test.after.each` |
 | `expect(a).toBe(b)` | `assert.is(a, b)` uses `===`, not `Object.is` |
@@ -35,8 +35,6 @@ Mail("notifies a user", () => {
   assert.is(send.mock.callCount(), 1);
   assert.equal(send.mock.calls[0].arguments, ["Luke"]);
 });
-
-Mail.run();
 ```
 
 Save that as `tests/mail.mjs`. Run `node tests/mail.mjs` for just the one file or `uvu tests` for the whole directory. There are separate guides for [coverage](./coverage.md) & [watch mode](./watch.md).

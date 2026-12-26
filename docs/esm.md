@@ -60,7 +60,7 @@ The CLI skips `.d.ts`, `.d.mts` & `.d.cts` by default. A custom pattern takes pr
 
 ## Tests & assertions
 
-- `test.run()` and `suite.run()` still queue tests. You can also `await` them for a boolean, or [get the totals](./api.uvu.md#results) with `exec()`.
+- Tests run automatically. You can remove `test.run()` and `suite.run()` or keep them to get a boolean with `await`. If you used to comment out `.run()` to disable tests, use `.skip()` instead. [More on timing & results](./api.uvu.md#suiterun).
 - Failed hooks, rejected promises and thrown values like `null` now fail the run. Cleanup runs once, even when the test fails.
 - [`assert.equal`](./api.assert.md) checks argument types more strictly. Deep equality still uses [dequal](https://github.com/lukeed/dequal). Diffs show missing final newlines as `↵`.
 - `assert.throws(fn, "message")` still gives the assertion a custom failure message. To check the thrown message, use a regular expression or pass a third argument. Use `await assert.rejects()` for promises.
