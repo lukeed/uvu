@@ -262,6 +262,15 @@ beforeAll(async () => {
       other("sign out", () => console.log("signed out"));
       other.run();`,
     "filter/ignored.mjs": 'throw Error("loaded an excluded file");',
+    "skips/helper.mjs": "export {};",
+    "skips/later.mjs": `
+      import {test} from "uvu";
+      test.skip();
+      test.skip("later", () => { throw Error("skipped test ran") });`,
+    "hook.mjs": `
+      import {test} from "uvu";
+      test.before(() => { throw Error("empty suite setup failed") });
+      test.run();`,
     "flags/a.js": `
       import {test} from "uvu";
       test("normal", () => console.log("normal"));
@@ -290,6 +299,9 @@ beforeAll(async () => {
       import {parse} from "uvu/parse";
       import {run} from "uvu/run";
       let {suites} = await parse("project/tests", /^suite/);
+      let empty = await run([]);
+      assert.is(empty.total, 0);
+      assert.is(empty.failures.length, 0);
       let summary = await run(suites);
       assert.is(summary.passed, 2);
       let names = /^Auth |^RESET$/g;
@@ -345,6 +357,7 @@ test("the tarball ships a single ESM graph, types and the installed CLI", async 
   let help = execute([...command, "--help"]).stdout;
   assert.match(help, /uvu \[dir\] \[pattern\]/);
   assert.match(help, /-t, --title\s/);
+  assert.match(help, /--allow-empty\s/);
   assert.ok(execute([...command, "--version"]).stdout.includes(pkg.version));
   assert.match(
     execute([...command, "project/tests", "^suite\\.mjs#one"]).stdout,
@@ -573,6 +586,79 @@ for (let runtime of ["node", "bun", "deno"]) {
       assert.equal(stdout.match(/ran first file/g)?.length, 1);
       assert.doesNotMatch(stdout, /leaked/);
     });
+    test("reports where it looked when no files match", () => {
+      let pattern = "^missing\\.mjs$";
+      let args = [...cli, "-C", "project", "tests", pattern];
+      let { stderr } = execute(args, 1);
+      assert.match(stderr, /No files matched/);
+      assert.ok(stderr.includes(join(ROOT, "project", "tests")), stderr);
+      assert.ok(stderr.includes(pattern), stderr);
+      assert.doesNotMatch(stderr, /Title:/);
+      assert.equal(execute([...args, "--allow-empty"]).stderr, "");
+
+      let implicit = execute([...cli, "--cwd", "skips"], 1);
+      assert.match(implicit.stderr, /No files matched/);
+      assert.match(implicit.stderr, /Pattern:\s+.*default/);
+    });
+    test("distinguishes a file with no tests from a missing file", () => {
+      let args = [...cli, "skips", "-i", "later"];
+      let { stdout, stderr } = execute(args, 1);
+      assert.match(stdout, /helper\.mjs/);
+      assert.match(stderr, /No tests matched/);
+      assert.ok(stderr.includes(join(ROOT, "skips")), stderr);
+      assert.match(stderr, /Pattern:\s+.*default/);
+      assert.match(stderr, /Ignore:\s+later/);
+      assert.equal(execute([...args, "--allow-empty"]).stderr, "");
+    });
+    test("reports the title when it filters out tests and skips", () => {
+      let pattern = "^auth\\.mjs$";
+      let title = "^Auth revoke$";
+      for (let flag of ["-t", "--title"]) {
+        let args = [...cli, "filter", pattern, flag, title, "-q", "--no-color"];
+        let { stdout, stderr } = execute(args, 1, { FORCE_COLOR: "1" });
+        assert.match(stdout, /Skipped:\s+0/);
+        assert.doesNotMatch(stdout, /open auth|open other/);
+        assert.match(stderr, /No tests matched/);
+        assert.ok(stderr.includes(join(ROOT, "filter")), stderr);
+        assert.ok(stderr.includes(pattern), stderr);
+        assert.ok(stderr.includes(title), stderr);
+        assert.doesNotMatch(stderr, /\x1b/);
+        assert.equal(execute([...args, "--allow-empty"]).stderr, "");
+      }
+    });
+    test("counts matches across files, including intentional skips", () => {
+      let skipped = execute([...cli, "skips"]);
+      assert.match(skipped.stdout, /Total:\s+0/);
+      assert.match(skipped.stdout, /Skipped:\s+2/);
+      assert.equal(skipped.stderr, "");
+      let later = execute([...cli, "skips", "-t", "^later$"]);
+      assert.match(later.stdout, /Skipped:\s+1/);
+      let selected = execute([...cli, "independent", "-t", "^second$"]);
+      assert.match(selected.stdout, /Passed:\s+1/);
+    });
+    test("does not mistake a hook failure for an empty run", () => {
+      let { stdout, stderr } = execute([...cli, ".", "^hook\\.mjs$"], 1);
+      assert.match(stdout, /empty suite setup failed/);
+      assert.doesNotMatch(stderr, /No tests matched/);
+    });
+    test("--allow-empty leaves other failures alone", () => {
+      for (let { args, error } of [
+        { args: ["missing-directory"], error: /missing-directory/ },
+        { args: ["filter", "["], error: /regular expression/i },
+        { args: ["filter", "-t", "["], error: /Invalid --title/ },
+        {
+          args: ["skips", "none", "-r", "./missing.mjs"],
+          error: /missing\.mjs/,
+        },
+        { args: ["filter", "ignored"], error: /loaded an excluded file/ },
+        { args: [".", "^hook\\.mjs$"], error: /empty suite setup failed/ },
+        { args: ["bail", "-b"], error: /first error/ },
+      ]) {
+        let { stdout, stderr } = execute([...cli, "--allow-empty", ...args], 1);
+        assert.match(stdout + stderr, error);
+        assert.doesNotMatch(stderr, /No (files|tests) matched/);
+      }
+    });
     test("combines ignores", () => {
       let { stdout } = execute([
         ...cli,
@@ -754,7 +840,7 @@ for (let runtime of ["node", "bun", "deno"]) {
         runtime === "deno" ? [runtime, "run", "--allow-read"] : [runtime];
       let { stdout } = execute([...args, "program.mjs"]);
       assert.equal(stdout.match(/manual pass/g)?.length, 2);
-      assert.equal(stdout.match(/Total:/g)?.length, 4);
+      assert.equal(stdout.match(/Total:/g)?.length, 5);
       assert.doesNotMatch(stdout, /native code/);
     });
     if (runtime !== "node" || Bun.semver.satisfies(NODE, "^22.18 || >=23.6")) {
