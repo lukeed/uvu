@@ -107,6 +107,15 @@ async function execute(
 ) {
   let { tests, before, after, setup, teardown } = jobs;
   let only = options.only !== false && tests.some((test) => test.only);
+  let pattern = options.testNamePattern;
+  if (pattern) {
+    tests = tests.filter(
+      (test) =>
+        test.name.search(pattern) !== -1 ||
+        (name && `${name} ${test.name}`.search(pattern) !== -1),
+    );
+    if (!tests.length) return true;
+  }
   let passed = 0,
     total = 0,
     errors = "";

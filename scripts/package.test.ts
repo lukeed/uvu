@@ -172,6 +172,24 @@ beforeAll(async () => {
       import {test} from "uvu";
       test("last", ctx => { if(ctx.value) throw Error("leaked context") });
       test.run();`,
+    "filter/auth.mjs": `
+      import { suite, test } from "uvu";
+      let auth = suite("Auth");
+      auth.before(() => console.log("open auth"));
+      auth.before.each(ctx => console.log("start " + ctx.__test__));
+      auth.after.each(ctx => console.log("end " + ctx.__test__));
+      auth.after(() => console.log("close auth"));
+      auth("refresh token", async () => console.log("refreshed"));
+      auth("sign in", () => console.log("signed in"));
+      auth.run();
+      test("reset", () => console.log("default suite"));
+      test.run();
+      let other = suite("Other");
+      other.before(() => console.log("open other"));
+      other.after(() => console.log("close other"));
+      other("sign out", () => console.log("signed out"));
+      other.run();`,
+    "filter/ignored.mjs": 'throw Error("loaded an excluded file");',
     "flags/a.js": `
       import {test} from "uvu";
       test("normal", () => console.log("normal"));
@@ -193,6 +211,12 @@ beforeAll(async () => {
       let {suites} = await parse("project/tests", /^suite/);
       let summary = await run(suites);
       assert.is(summary.passed, 2);
+      let names = /^Auth /gi;
+      let files = await parse("filter", /^auth/);
+      let matches = await run(files.suites, {testNamePattern: names});
+      assert.is(matches.passed, 2);
+      assert.is(matches.skipped, 0);
+      assert.is(names.lastIndex, 0);
       for (let i=0; i<2; i++) {
         test("manual", () => {});
         let ok = test.run();
@@ -418,6 +442,57 @@ for (let runtime of ["node", "bun", "deno"]) {
       assert.match(stdout, /always cleanup/);
       assert.doesNotMatch(stdout, /later test|later file/);
     });
+    test("filters names separately from files without running unrelated hooks", () => {
+      let files = ["filter", "^auth\\.mjs$", "--no-color"];
+      let { stdout } = execute([...cli, ...files, "-t", "^refresh token$"]);
+      assert.match(
+        stdout,
+        /open auth[\s\S]*start refresh token[\s\S]*refreshed[\s\S]*end refresh token[\s\S]*close auth/,
+      );
+      assert.doesNotMatch(
+        stdout,
+        /sign in|signed in|other|signed out|default suite/i,
+      );
+      assert.match(stdout, /Total:\s+1/);
+      assert.match(stdout, /Skipped:\s+0/);
+      let named = execute([
+        ...cli,
+        "--test-name-pattern=^auth (refresh|sign)",
+        ...files,
+      ]);
+      assert.match(named.stdout, /Passed:\s+2/);
+      assert.doesNotMatch(named.stdout, /other|default suite/i);
+      let plain = execute([...cli, ...files, "-t", "^reset$"]);
+      assert.match(plain.stdout, /default suite/);
+      assert.doesNotMatch(
+        plain.stdout,
+        /open auth|close auth|open other|close other/,
+      );
+    });
+    test("name filtering respects only, skip and their overrides", () => {
+      let args = [...cli, "flags", "-t", "normal|skip|only"];
+      let { stdout } = execute(args);
+      assert.match(stdout, /focused/);
+      assert.doesNotMatch(stdout, /normal|was skipped/);
+      let selected = execute([
+        ...cli,
+        "flags",
+        "--no-only",
+        "--no-skip",
+        "-t",
+        "^skip$",
+      ]);
+      assert.match(selected.stdout, /was skipped/);
+      assert.doesNotMatch(selected.stdout, /normal|focused/);
+    });
+    test("rejects an invalid test pattern before loading modules", () => {
+      let { stdout, stderr } = execute(
+        [...cli, "filter", "-t", "[", "--no-color"],
+        1,
+      );
+      assert.match(stderr, /Invalid --test-name-pattern/);
+      assert.doesNotMatch(stdout + stderr, /open auth|loaded an excluded file/);
+    });
     test("applies focus, skip and quiet flags", () => {
       let focused = execute([...cli, "flags"]).stdout;
       assert.match(focused, /focused/);
@@ -447,7 +522,7 @@ for (let runtime of ["node", "bun", "deno"]) {
         runtime === "deno" ? [runtime, "run", "--allow-read"] : [runtime];
       let { stdout } = execute([...args, "program.mjs"]);
       assert.equal(stdout.match(/manual pass/g)?.length, 2);
-      assert.equal(stdout.match(/Total:/g)?.length, 3);
+      assert.equal(stdout.match(/Total:/g)?.length, 4);
       assert.doesNotMatch(stdout, /native code/);
     });
     if (runtime !== "node" || Bun.semver.satisfies(NODE, "^22.18 || >=23.6")) {
@@ -507,7 +582,7 @@ test("checks a strict NodeNext consumer against the packed declarations", async 
     let result: Result = await exec();
     let options: Options = {cwd:"project", ignore:/setup/};
     let files: Suite[] = (await parse("tests", undefined, options)).suites;
-    result = await run(files, {bail:true});
+    result = await run(files, {bail:true, testNamePattern:/example/});
     let report: string = diff.compare(result.passed, 2);
     new assert.Assertion({details:true});
     new assert.Assertion({message:report});

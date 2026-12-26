@@ -23,6 +23,8 @@ export namespace Result {
 }
 
 export type Options = {
+  /** Match the test name or its suite and test name, e.g. `/^Auth refresh/`. */
+  testNamePattern?: RegExp;
   bail?: boolean;
   quiet?: boolean;
   only?: boolean;
