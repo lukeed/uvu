@@ -43,6 +43,7 @@
     "prepack": "bun run build",
     "release": "bump",
     "test": "bun test src scripts",
+    "test:browser": "bun test ./scripts/browser.ts",
     "typecheck": "bun check"
   },
   "engines": {
@@ -61,6 +62,7 @@
   },
   "devDependencies": {
     "@types/bun": "1.5.0",
-    "bump": "^1.2.0"
+    "bump": "^1.2.0",
+    "playwright": "^1.66.1"
   }
 }

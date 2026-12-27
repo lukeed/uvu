@@ -83,6 +83,13 @@ See the [examples](./examples/readme.md) for TypeScript, CommonJS, browser tests
 
 Run `mise install` and `bun install --frozen-lockfile` from the repo root. `bun check` checks types. `bun run test` includes a clean install of the tarball, so you’ll also test the files you’d ship. Run [`tidy up`](https://tidy.lukeed.com/) to format files or `tidy check` to check them.
 
+To test the tarball in Chromium, Firefox & WebKit, install the browsers once and run `bun run test:browser`:
+
+```sh
+bunx playwright install --with-deps --only-shell chromium firefox webkit
+bun run test:browser
+```
+
 To preview a release with [bump](https://bump.lukeed.com/), use `bun run release major --dryrun`. The dry run doesn’t change files or create a tag.
 
 ## Benchmarks

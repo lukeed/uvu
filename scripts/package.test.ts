@@ -1,12 +1,12 @@
 import * as assert from "node:assert/strict";
-import { cp, mkdtemp, readdir, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { cp, readdir } from "node:fs/promises";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, test } from "bun:test";
+import { beforeAll, describe, test } from "bun:test";
+import * as pack from "./pack.js";
 
 import pkg from "../package.json" with { type: "json" };
 
-const ROOT = await mkdtemp(join(tmpdir(), "uvu consumer-"));
+const ROOT = await pack.setup();
 const BIN = "node_modules/uvu/dist/bin.js";
 const ESM = `
   import { test, suite } from "uvu";
@@ -96,20 +96,6 @@ const FLAG = Bun.semver.satisfies(NODE, "<20.19 || >=22 <22.12")
   : [];
 
 beforeAll(async () => {
-  let archive = join(ROOT, "uvu.tgz");
-  let pack = Bun.spawnSync(["bun", "pm", "pack", "--filename", archive], {
-    cwd: join(import.meta.dir, ".."),
-  });
-  assert.equal(pack.exitCode, 0, pack.stderr.toString());
-  await Bun.write(
-    join(ROOT, "package.json"),
-    JSON.stringify({
-      private: true,
-      type: "module",
-      dependencies: { uvu: "./uvu.tgz" },
-    }),
-  );
-  execute(["bun", "install", "--ignore-scripts"]);
   await cp(
     join(ROOT, "node_modules/uvu"),
     join(ROOT, "independent/node_modules/uvu"),
@@ -328,8 +314,6 @@ beforeAll(async () => {
   for (let [file, source] of Object.entries(files))
     await Bun.write(join(ROOT, file), source);
 }, 60000);
-
-afterAll(() => rm(ROOT, { recursive: true, force: true }));
 
 test("the tarball ships a single ESM graph, types and the installed CLI", async () => {
   let base = join(ROOT, "node_modules/uvu");
