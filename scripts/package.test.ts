@@ -190,6 +190,8 @@ beforeAll(async () => {
       'import {test} from "uvu"; test("exit", () => process.exit(0)); test.run();',
     "pending.mjs":
       'import {test} from "uvu"; test("pending", () => new Promise(() => {})); test.run();',
+    "js/tests/global.d.ts": "export type User = { name: string };",
+    "js/tests/global.d.js": 'import {test} from "uvu"; test("js", () => {});',
     "project/node_modules/only-import/package.json": JSON.stringify({
       name: "only-import",
       type: "module",
@@ -520,6 +522,14 @@ for (let runtime of ["node", "bun", "deno"]) {
       let { stdout } = execute([runtime, "test.mjs"]);
       assert.match(stdout, /Passed:\s+3/);
       assert.equal(stdout.match(/Total:/g)?.length, 1);
+    });
+    test("skips .d.ts but runs .d.js without preloads", () => {
+      for (let args of [["-C", "js"], ["js/tests"]]) {
+        let { stdout } = execute([...cli, ...args]);
+        assert.match(stdout, /global\.d\.js/);
+        assert.doesNotMatch(stdout, /global\.d\.ts/);
+        assert.match(stdout, /Passed:\s+1/);
+      }
     });
     test("runs all discovered files from the selected cwd", () => {
       let flags = [
