@@ -1,0 +1,5 @@
+[tools]
+bun = "1.5.0"
+deno = "2.9.10"
+node = "24.24.0"
+"packslip:github.com/lukeed/tidy" = "2.2.3"

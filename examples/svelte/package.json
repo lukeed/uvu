@@ -1,12 +1,13 @@
 {
   "private": true,
+  "type": "module",
   "scripts": {
-    "test": "uvu tests -r esm -r tests/setup/register -i setup"
+    "test": "node --conditions=browser node_modules/uvu/dist/bin.js tests -i setup -r global-jsdom/register -r ./tests/setup/register.js"
   },
   "devDependencies": {
-    "esm": "3.2.25",
-    "jsdom": "16.3.0",
-    "svelte": "3.24.0",
-    "uvu": "^0.2.0"
+    "global-jsdom": "^31.0.0",
+    "jsdom": "^31.3.0",
+    "svelte": "^5.63.0",
+    "uvu": "file:../.."
   }
 }

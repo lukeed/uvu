@@ -1,10 +1,11 @@
 {
   "private": true,
   "scripts": {
-    "test": "uvu -r tsm tests"
+    "test": "uvu -r tsx tests"
   },
   "devDependencies": {
-    "tsm": "^2.0.0",
-    "uvu": "^0.5.1"
-  }
+    "uvu": "file:../..",
+    "tsx": "^4.23.16"
+  },
+  "type": "module"
 }

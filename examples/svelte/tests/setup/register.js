@@ -1,30 +1,16 @@
-const { parse } = require('path');
-const { compile } = require('svelte/compiler');
+import { readFileSync } from "node:fs";
+import { registerHooks } from "node:module";
+import { fileURLToPath } from "node:url";
+import { compile } from "svelte/compiler";
 
-function transform(hook, source, filename) {
-	const { name } = parse(filename);
-
-	const { js, warnings } = compile(source, {
-		name: name[0].toUpperCase() + name.substring(1),
-		format: 'cjs',
-		filename,
-	});
-
-	warnings.forEach(warning => {
-		console.warn(`\nSvelte Warning in ${warning.filename}:`);
-		console.warn(warning.message);
-		console.warn(warning.frame);
-	});
-
-	return hook(js.code, filename);
-}
-
-const loadJS = require.extensions['.js'];
-
-// Runtime DOM hook for require("*.svelte") files
-// Note: for SSR/Node.js hook, use `svelte/register`
-require.extensions['.svelte'] = function (mod, filename) {
-	const orig = mod._compile.bind(mod);
-	mod._compile = code => transform(orig, code, filename);
-	loadJS(mod, filename);
-}
+registerHooks({
+  load(url, context, next) {
+    if (!url.endsWith(".svelte")) return next(url, context);
+    let filename = fileURLToPath(url);
+    let { js, warnings } = compile(readFileSync(filename, "utf8"), {
+      filename,
+    });
+    for (let warning of warnings) console.warn(warning.message, warning.frame);
+    return { format: "module", source: js.code, shortCircuit: true };
+  },
+});

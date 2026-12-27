@@ -1,15 +1,15 @@
-<script>
-	export let count = 5;
+<script lang="ts">
+  let { count = 5 }: { count?: number } = $props();
 
-	function increment() {
-		count++;
-	}
+  function increment() {
+    count++;
+  }
 
-	function decrement() {
-		count--;
-	}
+  function decrement() {
+    count--;
+  }
 </script>
 
-<button id="decr" on:click={decrement}>--</button>
+<button id="decr" onclick={decrement}>--</button>
 <span>{count}</span>
-<button id="incr" on:click={increment}>++</button>
+<button id="incr" onclick={increment}>++</button>

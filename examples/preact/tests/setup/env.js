@@ -1,22 +1,22 @@
-import { JSDOM } from 'jsdom';
-import * as Preact from 'preact';
-import { act } from 'preact/test-utils';
+import { JSDOM } from "jsdom";
+import * as Preact from "preact";
+import { act } from "preact/test-utils";
 
-const { window } = new JSDOM('<main></main>');
+const { window } = new JSDOM("<main></main>");
 
 export function setup() {
-	// @ts-ignore
-	global.window = window;
-	global.document = window.document;
-	global.navigator = window.navigator;
-	global.getComputedStyle = window.getComputedStyle;
-	global.requestAnimationFrame = null;
+  // @ts-ignore
+  global.window = window;
+  global.document = window.document;
+
+  global.getComputedStyle = window.getComputedStyle;
+  global.requestAnimationFrame = null;
 }
 
 export function reset() {
-	window.document.title = '';
-	window.document.head.innerHTML = '';
-	window.document.body.innerHTML = '<main></main>';
+  window.document.title = "";
+  window.document.head.innerHTML = "";
+  window.document.body.innerHTML = "<main></main>";
 }
 
 /**
@@ -25,24 +25,22 @@ export function reset() {
  * @property component {Preact.VNode}
  */
 
-/**
- * @return {RenderOutput}
- */
+/** @returns {RenderOutput} */
 export function render(Tag, props = {}) {
-	const container = window.document.querySelector('main');
-	const component = Preact.h(Tag, props);
-	Preact.render(component, container)
-	return { container, component };
+  let container = window.document.querySelector("main");
+  let component = Preact.h(Tag, props);
+  Preact.render(component, container);
+  return { container, component };
 }
 
 /**
  * @param {HTMLElement} elem
  * @param {String} event
- * @param {any} [details]
+ * @param {EventInit} [details]
  */
 export async function fire(elem, event, details) {
-	await act(() => {
-		let evt = new window.Event(event, details);
-		elem.dispatchEvent(evt);
-	});
+  await act(() => {
+    let evt = new window.Event(event, details);
+    elem.dispatchEvent(evt);
+  });
 }

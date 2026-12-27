@@ -1,19 +1,5 @@
-# Example: esm.mjs
+# Example: `.mjs`
 
-Please read [/docs/esm](/docs/esm.md) for full details & comparisons.
+Both the source and the tests use `.mjs`. No `"type"` field or loader needed. Include the extension when you import a local file, e.g. `import * as math from "../src/math.mjs"`.
 
-## Why
-
-This example makes use of the native ESM loader – available in version Node 12 and later!
-
-
-## Highlights
-
-* Uses native ESM via the `.mjs` file extension <br>This is the Node's default behavior.
-
-* Define `import` statements with full file paths <br>Required by Node.js whenever ESM in use.
-
-
-## License
-
-MIT © [Luke Edwards](https://lukeed.com)
+See [ES modules](../../docs/esm.md).

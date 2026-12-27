@@ -1,21 +1,9 @@
 {
   "compilerOptions": {
     "strict": true,
-    "allowJs": true,
-    "target": "esnext",
-    "noImplicitAny": true,
-    "moduleResolution": "node",
-    "forceConsistentCasingInFileNames": true,
-    "alwaysStrict": true,
-    "module": "esnext",
-    "checkJs": true,
+    "module": "Preserve",
+    "target": "ESNext",
     "noEmit": true
   },
-  "include": [
-    "src",
-    "tests"
-  ],
-  "exclude": [
-    "node_modules"
-  ]
+  "include": ["src", "tests"]
 }
