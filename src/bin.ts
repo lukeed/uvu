@@ -12,18 +12,19 @@ const HELP = `
     $ uvu [dir] [pattern] [options]
 
   Options
-    -b, --bail       Stop on the first failure
-    -t, --title      Run tests matching a name pattern
-    -i, --ignore     Skip matching paths (repeatable)
-    -r, --require    Preload a module (repeatable)
-    -C, --cwd        Resolve paths from this directory (default .)
-    -c, --color      Enable colors
-        --no-color   Disable colors
-        --no-only    Run tests even when .only is present
-        --no-skip    Run skipped tests with a callback
-    -q, --quiet      Print only failures and totals
-    -v, --version    Print the current version
-    -h, --help       Show this message
+    -b, --bail         Stop on the first failure
+    -t, --title        Run tests matching a name pattern
+    -i, --ignore       Skip matching paths (repeatable)
+    -r, --require      Preload a module (repeatable)
+    -C, --cwd          Resolve paths from this directory (default .)
+    -c, --color        Enable colors
+        --no-color     Disable colors
+        --no-only      Run tests even when .only is present
+        --no-skip      Run skipped tests with a callback
+        --allow-empty  Don’t fail if no files or tests match
+    -q, --quiet        Print only failures and totals
+    -v, --version      Print the current version
+    -h, --help         Show this message
 `;
 
 async function main() {
@@ -40,6 +41,7 @@ async function main() {
       "no-color": { type: "boolean" },
       "no-only": { type: "boolean" },
       "no-skip": { type: "boolean" },
+      "allow-empty": { type: "boolean" },
       quiet: { type: "boolean", short: "q" },
       version: { type: "boolean", short: "v" },
       help: { type: "boolean", short: "h" },
@@ -63,20 +65,31 @@ async function main() {
   } catch (cause) {
     throw new Error(`Invalid --title: ${values.title}`, { cause });
   }
-  let { suites } = await parse(dir, pattern, values);
+  let { dir: root, suites } = await parse(dir, pattern, values);
   let cwd = process.cwd();
   for (let suite of suites) {
     let name = relative(cwd, suite.file).split(sep).join("/");
     suite.name =
       isAbsolute(name) || name.startsWith("../") ? name : `./${name}`;
   }
-  await run(suites, {
+  let { total, skipped, failures } = await run(suites, {
     name: title,
     bail: values.bail,
     quiet: values.quiet,
     only: !values["no-only"],
     skip: !values["no-skip"],
   });
+  if (values["allow-empty"] || total || skipped || failures.length) return;
+
+  let reason = suites.length ? "No tests matched." : "No files matched.";
+  let fallback = dir ? "(default extensions)" : "(default test paths)";
+  let text = `  Path:      ${root}\n  Pattern:   ${pattern || fallback}\n`;
+  for (let ignore of values.ignore ?? []) text += `  Ignore:    ${ignore}\n`;
+  if (values.title !== undefined) text += `  Title:     ${values.title}\n`;
+  process.stderr.write(
+    color.paint("red", reason) + "\n" + stripVTControlCharacters(text),
+  );
+  process.exitCode ||= 1;
 }
 
 main().catch((error: unknown) => {
